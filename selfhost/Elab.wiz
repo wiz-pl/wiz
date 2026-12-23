@@ -67,6 +67,9 @@ partial def instPis (v : Val) : List Val → Val
 inductive RflR where
   | ok (t : Tm) (es : ES)
   | no
+-- a `fun` binder with its written quantity and optional type (for `checkLams`)
+inductive LamB where
+  | mk (name : String) (w : QW) (ty : Option Syntax)
 mutual
 -- ------------------------------------------------------------------------------------
 -- (A13) The tactic interpreter. Each request either updates the goal state or reports a
@@ -2653,7 +2656,7 @@ def checkT0 (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) (sp0 : Op
     | .false => match strEq k "term.tuple" with
     | .true => checkTuple gs es cx (tupleItems s) ty (argSpans sp 1)
     | .false => match strEq k "term.fun" with
-      | .true => checkLams gs es cx (binders (kids (kid s 1))) (binderWs (kids (kid s 1))) (kid s 3) ty (spKid sp 3)
+      | .true => checkLams gs es cx (kids (kid s 1)) (kid s 3) ty (spKid sp 3)
       | .false => match strEq k "term.let" with
         | .true => letT gs es cx s (.some ty) sp
         | .false => match strEq k "term.letUnit" with
@@ -2731,24 +2734,43 @@ def scrutLets (gs : Globals) (es : ES) (cx : Cx) : List Syntax → SL
       | .ok cx' cols wrap es2 => .ok cx' (.cons (.mk d A A .qw) cols) (fun b => .letE A t (wrap b)) es2
       | e => e
 -- `fun x y => b` against a Π type
--- (a binder's written quantity must be the Π's, as in Lean's `checkFun`)
-def checkLams (gs : Globals) (es : ES) (cx : Cx) (xs : List String) (ws : List QW) (body : Syntax) (ty : Val)
-    (sp : Option SpT) : TE := match xs with
+-- (a binder's written quantity must be the Π's, and a written binder type must match
+-- its domain, as in Lean's `checkFun`)
+def lamBNames : List String → QW → Option Syntax → List LamB
+  | .nil, _, _ => .nil
+  | .cons x xs, w, ty => .cons (.mk x w ty) (lamBNames xs w ty)
+def lamBindersOf : List Syntax → List LamB
+  | .nil => .nil
+  | .cons b bs => List.append (lamBNames (binderNames b) (binderW b) (binderType b)) (lamBindersOf bs)
+def lamQtyErr (w : QW) (q : Q) : Option String := match w with
+  | .is q' => match qEq q q' with
+    | .true => .none
+    | .false => .some (String.append (String.append "binder quantity " (qName q')) (String.append " does not match the expected " (qName q)))
+  | .bad => .some qtyErr
+  | .dflt => .none
+def checkLams (gs : Globals) (es : ES) (cx : Cx) (bs : List Syntax) (body : Syntax) (ty : Val)
+    (sp : Option SpT) : TE :=
+  checkLamBs gs es cx (lamBindersOf bs) body ty sp
+def checkLamBs (gs : Globals) (es : ES) (cx : Cx) (bs : List LamB) (body : Syntax) (ty : Val)
+    (sp : Option SpT) : TE := match bs with
   | .nil => checkT gs es cx body ty sp
-  | .cons x rest => match whnf (force es ty) with
+  | .cons (.mk x w bty) rest => match whnf (force es ty) with
     | .vpi q _ _ dom env cod =>
-      let cx' := Cx.bind cx x dom;
-      let go := fun (u : Unit) => (match checkLams gs es cx' rest (match ws with
-          | .nil => .nil
-          | .cons _ ws' => ws') body (eval (.cons (fresh (Cx.lvl cx)) env) cod) sp with
-        | .ok b _ es' => TE.ok (.lam b) ty es'
-        | e => e : TE);
-      match ws with
-      | .cons (.is q') _ => match qEq q q' with
-        | .true => go ()
-        | .false => .err (String.append (String.append "binder quantity " (qName q')) (String.append " does not match the expected " (qName q)))
-      | .cons .bad _ => .err qtyErr
-      | _ => go ()
+      let finish := fun (es0 : ES) => match lamQtyErr w q with
+        | .some m => TE.err m
+        | .none =>
+          let cx' := Cx.bind cx x dom;
+          match checkLamBs gs es0 cx' rest body (eval (.cons (fresh (Cx.lvl cx)) env) cod) sp with
+          | .ok b _ es' => TE.ok (.lam b) ty es'
+          | e => e;
+      match bty with
+      | .none => finish es
+      | .some tyStx => match inferType gs es cx tyStx with
+        | .err m => .err m
+        | .ok B _ es1 => match unify es1 cx dom (eval (TCtx.env (Cx.c cx)) B) with
+          | .some es2 => finish es2
+          | .none => .err (String.append "binder type does not match the expected function domain: "
+              (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es1 dom))))
     | _ => .err "a λ against a type that isn't a function type"
 -- compile the clauses over the columns in the context `cx`, against `expected`;
 -- `top`: the next split is the structural one; `ihLvls`: the fields with hypotheses
@@ -3316,7 +3338,9 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                   | .false => Gen.mk cx8 (match top with
                     | .true => eval (.cons curValV (.cons (fresh d) oldEnv)) MB
                     | .false => match revertCols with
-                      | .true => mtB
+                      -- refine the reverted columns with the field-built constructor
+                      -- (the method type's raw payload variable does not reduce)
+                      | .true => eval (.cons curValV (.cons (fresh d) oldEnv)) MB
                       | .false => match goalMentionsScrutinee with
                         -- refine the goal with the branch's constructor built from the
                         -- field variables (so a nested split can substitute a field)

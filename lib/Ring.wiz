@@ -289,13 +289,13 @@ def Ring.NatExpr.prove (ρ : List Nat) (a b : Ring.NatExpr) (h : Ring.NatPoly.be
 
 /-- Equality of syntax trees, ignoring positions: two atoms are the same when
 their syntax is. -/
-def Ring.synEq : {ω b c : Bool} → SyntaxF b → SyntaxF c → Bool
-  | _, _, .missing, .missing => .true
-  | _, _, .atom x, .atom y => Expr.nameEq x y
-  | _, _, .ident x, .ident y => Expr.nameEq x y
-  | _, _, .node k xs, .node l ys => Bool.and (Expr.nameEq k l) (@Ring.synEq _ _ xs ys)
-  | _, _, .nil, .nil => .true
-  | _, _, .cons x xs, .cons y ys => Bool.and (Ring.synEq x y) (@Ring.synEq _ _ xs ys)
+def Ring.synEq : {ω b : Bool} → SyntaxF b → {ω c : Bool} → SyntaxF c → Bool
+  | _, .missing, _, .missing => .true
+  | _, .atom x, _, .atom y => Expr.nameEq x y
+  | _, .ident x, _, .ident y => Expr.nameEq x y
+  | _, .node k xs, _, .node l ys => Bool.and (Expr.nameEq k l) (@Ring.synEq _ xs _ ys)
+  | _, .nil, _, .nil => .true
+  | _, .cons x xs, _, .cons y ys => Bool.and (Ring.synEq x y) (@Ring.synEq _ xs _ ys)
   | _, _, _, _ => .false
 
 /-- `x = y`, from expressions that evaluate to `x` and `y` (checked by `rfl`) and
@@ -338,32 +338,116 @@ def Ring.Reify.isSucc (stx : Syntax) : Bool := match Syntax.getArg (Syntax.getAr
 /-- The `t` of `Nat.succ t`. -/
 def Ring.Reify.succArg (stx : Syntax) : Syntax := Syntax.getArg (Syntax.getArg stx 1) 0
 
-mutual
+/-- The result of the reifier on either a syntax node (`expr`) or a list of child
+syntax nodes (`kids`). The Bool index of `SyntaxF` decides which one applies; the
+reifier keeps its recursion structural by matching the indexed constructors directly. -/
+inductive Ring.Reify.Res where
+  | expr (e : Syntax) (atoms : List Syntax) : Ring.Reify.Res
+  | kids (es : List Syntax) (atoms : List Syntax) : Ring.Reify.Res
+def Ring.Reify.resAtoms : Ring.Reify.Res → List Syntax
+  | .expr _ a => a
+  | .kids _ a => a
+def Ring.Reify.addKid (r : Ring.Reify.Res) (rest : Ring.Reify.Res) : Ring.Reify.Res :=
+  match r with
+  | .expr e _ => match rest with
+    | .kids es a => .kids (.cons e es) a
+    | .expr e2 a => .kids (.cons e (.cons e2 .nil)) a
+  | .kids _ _ => rest
+def Ring.Reify.toList : SyntaxF .false → List Syntax
+  | .nil => .nil
+  | .cons x xs => .cons x (Ring.Reify.toList xs)
+def Ring.Reify.syntaxOf : String → SyntaxF .false → Syntax
+  | k, args => match Ring.Reify.toList args with
+    | xs => Syntax.mkNode k xs
 /-- Reify the syntax of a term as an expression of type `pre`, extending the atoms:
 `+`, `*`, parentheses, ascriptions `(e : T)` and numerals are understood (and `-`,
-`Nat.succ` where they apply); every other subterm is an atom. -/
-def Ring.Reify.go (pre : String) (stx : Syntax) (atoms : List Syntax) : Syntax × List Syntax :=
-  match stx with
-  | .node k args =>
-    if Expr.nameEq k "term.+" then Ring.Reify.bin pre "add" (SyntaxF.nth args 0) (SyntaxF.nth args 2) atoms
-    else if Expr.nameEq k "term.*" then Ring.Reify.bin pre "mul" (SyntaxF.nth args 0) (SyntaxF.nth args 2) atoms
-    else if Expr.nameEq k "term.paren" then Ring.Reify.go pre (SyntaxF.nth args 1) atoms
-    else if Expr.nameEq k "term.ascription" then Ring.Reify.go pre (SyntaxF.nth args 1) atoms
-    else if Expr.nameEq k "term.num" then (Syntax.mkApp (Ring.Reify.ctor pre "lit") (.cons stx .nil), atoms)
-    else if Bool.and (Ring.Reify.signed pre) (Expr.nameEq k "term.-") then Ring.Reify.bin pre "sub" (SyntaxF.nth args 0) (SyntaxF.nth args 2) atoms
+`Nat.succ` where they apply); every other subterm is an atom. `mode` says which
+children of a child list to reify (0 all, 1 the two operands of a binary node, 2 one
+child, 3 the first child, 4 none, 30/31/32 the argument of `Nat.succ`). -/
+def Ring.Reify.atomRes (pre : String) (stx : Syntax) (atoms : List Syntax) : Ring.Reify.Res :=
+  match Ring.Reify.atom pre stx atoms with
+  | (e, a) => .expr e a
+def Ring.Reify.go (pre : String) {b : Bool} (stx : SyntaxF b) (mode : Nat) (atoms : List Syntax) : Ring.Reify.Res
+  | pre, _, .node k args, mode, atoms =>
+    let stx := Ring.Reify.syntaxOf k args;
+    if Nat.beq mode 32 then
+      match Ring.Reify.go pre args 3 atoms with
+      | .kids (.cons e .nil) a => .expr e a
+      | .kids _ a => Ring.Reify.atomRes pre stx a
+      | .expr e a => .expr e a
+    else if Expr.nameEq k "term.+" then
+      match Ring.Reify.go pre args 1 atoms with
+      | .kids (.cons l (.cons r .nil)) a =>
+        .expr (Syntax.mkApp (Ring.Reify.ctor pre "add") (.cons l (.cons r .nil))) a
+      | .kids _ _ => Ring.Reify.atomRes pre stx atoms
+      | .expr e a => .expr e a
+    else if Expr.nameEq k "term.*" then
+      match Ring.Reify.go pre args 1 atoms with
+      | .kids (.cons l (.cons r .nil)) a =>
+        .expr (Syntax.mkApp (Ring.Reify.ctor pre "mul") (.cons l (.cons r .nil))) a
+      | .kids _ _ => Ring.Reify.atomRes pre stx atoms
+      | .expr e a => .expr e a
+    else if Expr.nameEq k "term.paren" then
+      match Ring.Reify.go pre args 2 atoms with
+      | .kids (.cons e .nil) a => .expr e a
+      | .kids _ _ => Ring.Reify.atomRes pre stx atoms
+      | .expr e a => .expr e a
+    else if Expr.nameEq k "term.ascription" then
+      match Ring.Reify.go pre args 2 atoms with
+      | .kids (.cons e .nil) a => .expr e a
+      | .kids _ _ => Ring.Reify.atomRes pre stx atoms
+      | .expr e a => .expr e a
+    else if Expr.nameEq k "term.num" then
+      .expr (Syntax.mkApp (Ring.Reify.ctor pre "lit") (.cons stx .nil)) atoms
+    else if Bool.and (Ring.Reify.signed pre) (Expr.nameEq k "term.-") then
+      match Ring.Reify.go pre args 1 atoms with
+      | .kids (.cons l (.cons r .nil)) a =>
+        .expr (Syntax.mkApp (Ring.Reify.ctor pre "sub") (.cons l (.cons r .nil))) a
+      | .kids _ _ => Ring.Reify.atomRes pre stx atoms
+      | .expr e a => .expr e a
     else if Bool.and (Ring.Reify.signed pre) (Expr.nameEq k "term.neg") then
-      let r := Ring.Reify.go pre (SyntaxF.nth args 1) atoms;
-      (Syntax.mkApp (Ring.Reify.ctor pre "neg") (.cons r.1 .nil), r.2)
-    else if Bool.and (Bool.not (Ring.Reify.signed pre)) (Ring.Reify.isSucc stx) then Ring.Reify.bin pre "add" `(term| 1) (Ring.Reify.succArg stx) atoms
-    else Ring.Reify.atom pre stx atoms
-  | _ => Ring.Reify.atom pre stx atoms
-/-- Reify a binary operation `f a b`. -/
-def Ring.Reify.bin (pre : String) (f : String) (a b : Syntax) (atoms : List Syntax) : Syntax × List Syntax :=
-  let ra := Ring.Reify.go pre a atoms;
-  let rb := Ring.Reify.go pre b ra.2;
-  (Syntax.mkApp (Ring.Reify.ctor pre f) (.cons ra.1 (.cons rb.1 .nil)), rb.2)
-end
-
+      match Ring.Reify.go pre args 2 atoms with
+      | .kids (.cons e .nil) a =>
+        .expr (Syntax.mkApp (Ring.Reify.ctor pre "neg") (.cons e .nil)) a
+      | .kids _ _ => Ring.Reify.atomRes pre stx atoms
+      | .expr e a => .expr e a
+    else if Bool.and (Bool.not (Ring.Reify.signed pre)) (Ring.Reify.isSucc stx) then
+      match Ring.Reify.go pre args 30 atoms with
+      | .kids (.cons e .nil) a =>
+        let one := Syntax.mkApp (Ring.Reify.ctor pre "lit") (.cons `(term| 1) .nil);
+        .expr (Syntax.mkApp (Ring.Reify.ctor pre "add") (.cons one (.cons e .nil))) a
+      | .kids _ _ => Ring.Reify.atomRes pre stx atoms
+      | .expr e a => .expr e a
+    else Ring.Reify.atomRes pre stx atoms
+  | pre, _, .missing, _, atoms => Ring.Reify.atomRes pre .missing atoms
+  | pre, _, .atom v, _, atoms => Ring.Reify.atomRes pre (.atom v) atoms
+  | pre, _, .ident n, _, atoms => Ring.Reify.atomRes pre (.ident n) atoms
+  | pre, _, .nil, _, atoms => .kids .nil atoms
+  | pre, _, .cons x xs, mode, atoms =>
+    if Nat.beq mode 0 then
+      let r1 := Ring.Reify.go pre x 0 atoms;
+      let r2 := Ring.Reify.go pre xs 0 (Ring.Reify.resAtoms r1);
+      Ring.Reify.addKid r1 r2
+    else if Nat.beq mode 1 then
+      let r1 := Ring.Reify.go pre x 0 atoms;
+      let r2 := Ring.Reify.go pre xs 2 (Ring.Reify.resAtoms r1);
+      Ring.Reify.addKid r1 r2
+    else if Nat.beq mode 2 then Ring.Reify.go pre xs 3 atoms
+    else if Nat.beq mode 3 then
+      let r1 := Ring.Reify.go pre x 0 atoms;
+      let r2 := Ring.Reify.go pre xs 4 (Ring.Reify.resAtoms r1);
+      Ring.Reify.addKid r1 r2
+    else if Nat.beq mode 4 then Ring.Reify.go pre xs 4 atoms
+    else if Nat.beq mode 30 then Ring.Reify.go pre xs 31 atoms
+    else if Nat.beq mode 31 then
+      let r1 := Ring.Reify.go pre x 32 atoms;
+      let r2 := Ring.Reify.go pre xs 4 (Ring.Reify.resAtoms r1);
+      Ring.Reify.addKid r1 r2
+    else Ring.Reify.go pre xs 4 atoms
+def Ring.Reify.goE (pre : String) (stx : Syntax) (atoms : List Syntax) : Syntax × List Syntax :=
+  match Ring.Reify.go pre stx 0 atoms with
+  | .expr e a => (e, a)
+  | .kids es a => (Syntax.mkNode "null" es, a)
 /-- A list of terms as the syntax of a `List` (the environment `ρ`). -/
 def Ring.Reify.list : List Syntax → Syntax
   | .nil => `(term| List.nil)
@@ -378,8 +462,8 @@ def Ring.Reify.expandWith (pre : String) (prove : String) (stx : Syntax) : Macro
   match eqn with
   | .node k args =>
     if Bool.or (Expr.nameEq k "term.eq") (Expr.nameEq k "term.≈") then
-      let l := Ring.Reify.go pre (SyntaxF.nth args 0) .nil;
-      let r := Ring.Reify.go pre (SyntaxF.nth args 2) l.2;
+      let l := Ring.Reify.goE pre (SyntaxF.nth args 0) .nil;
+      let r := Ring.Reify.goE pre (SyntaxF.nth args 2) l.2;
       let ρ := Ring.Reify.list r.2;
       let el := l.1;
       let er := r.1;

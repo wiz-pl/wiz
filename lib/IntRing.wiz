@@ -247,7 +247,8 @@ def IntRing.IntExpr.sound (ρ : List Int) : (e : IntRing.IntExpr) →
   | .add a b =>
     Logic.Eq.trans (Logic.Eq.congrArg2 (fun x y => x + y) (IntRing.IntExpr.sound ρ a) (IntRing.IntExpr.sound ρ b)) (IntRing.Int.ofPair_add _ _ _ _)
   | .mul a b =>
-    Logic.Eq.trans (Logic.Eq.congrArg2 (fun x y => x * y) (IntRing.IntExpr.sound ρ a) (IntRing.IntExpr.sound ρ b)) (IntRing.Int.ofPair_mul _ _ _ _)
+    Logic.Eq.trans (Logic.Eq.congrArg2 (fun x y => x * y) (IntRing.IntExpr.sound ρ a) (IntRing.IntExpr.sound ρ b))
+      (IntRing.Int.ofPair_mul (Ring.NatExpr.eval (IntRing.IntExpr.env ρ) (IntRing.IntExpr.toPair a).1) (Ring.NatExpr.eval (IntRing.IntExpr.env ρ) (IntRing.IntExpr.toPair a).2) (Ring.NatExpr.eval (IntRing.IntExpr.env ρ) (IntRing.IntExpr.toPair b).1) (Ring.NatExpr.eval (IntRing.IntExpr.env ρ) (IntRing.IntExpr.toPair b).2))
   | .neg a => Logic.Eq.trans (Logic.Eq.congrArg (fun x => -x) (IntRing.IntExpr.sound ρ a)) (IntRing.Int.ofPair_negate _ _)
   | .sub a b =>
     Logic.Eq.trans (Logic.Eq.congrArg2 (fun x y => x - y) (IntRing.IntExpr.sound ρ a) (IntRing.IntExpr.sound ρ b)) (IntRing.Int.ofPair_sub _ _ _ _)
@@ -537,7 +538,7 @@ def IntRing.Int.mul_neg (a b : Int) : a * -b = -(a * b) := int_ring! a * -b = -(
 /-- `-a * -b = a * b`. -/
 def IntRing.Int.neg_mul_neg (a b : Int) : -a * -b = a * b := int_ring! -a * -b = a * b
 /-- `-1 * a = -a`. -/
-def IntRing.Int.neg_one_mul (a : Int) : -1 * a = -a := int_ring! -1 * a = -a
+def IntRing.Int.neg_one_mul (a : Int) : (-1 : Int) * a = -a := int_ring! (-1 : Int) * a = -a
 /-- `Int.ofNat` preserves addition (by computation). -/
 def IntRing.Int.ofNat_add (m n : Nat) : Int.ofNat (m + n) = Int.ofNat m + Int.ofNat n := rfl
 /-- `Int.ofNat` preserves multiplication (by computation). -/
