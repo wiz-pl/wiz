@@ -274,6 +274,27 @@ def resolveNameV (sc : Scope) (gs : Globals) (n : String) : NameRes :=
       | .missing => resolvePlain sc gs (stripScope n)
     | .true => resolvePlain sc gs n
 
+-- the `nat` registration's type and constructors as globals (for scope-checked literals)
+def natTmByName (gs : Globals) (x : String) : Option Tm :=
+  match Scope.lookup (Globals.scope gs) x with
+  | .some i => match globalTm .false gs i with
+    | .const nm ps ls v ty => .some (.const nm ps .nil v ty)
+    | t => .some t
+  | .none => .none
+def natBOfGs (gs : Globals) : Option NatB :=
+  match gs.builtinOf "nat" with
+  | .none => .none
+  | .some tn => match gs.builtinOf "nat.zero" with
+    | .none => .none
+    | .some zn => match gs.builtinOf "nat.succ" with
+      | .none => .none
+      | .some sn => match natTmByName gs tn with
+        | .none => .none
+        | .some ty => match natTmByName gs zn with
+          | .none => .none
+          | .some z => match natTmByName gs sn with
+            | .none => .none
+            | .some sc => .some (.mk ty z sc)
 -- close a scope-checked term: the variables beyond the `d` binders it is under are
 -- globals (each command is checked in the empty context, so usage vectors and lookups
 -- don't grow with the number of globals)
@@ -299,6 +320,9 @@ def closeG (inline : Bool) (gs : Globals) : Nat → Tm → Tm
   -- be closed too — a field type like `String × Nat` was left with `var String` and
   -- failed the kernel's check with "a variable out of scope"
   | d, .sigma q i j a b => .sigma q i j (closeG inline gs d a) (closeG inline gs (d + 1) b)
+  | _, .nlit k nb => match natBOfGs gs with
+    | .some nb' => .nlit k nb'
+    | .none => .nlit k nb
   -- (every other form `elab` produces is closed above; it builds no other `Tm`)
   | _, t => t
 

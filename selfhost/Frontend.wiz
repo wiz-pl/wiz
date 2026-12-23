@@ -219,19 +219,14 @@ partial def numValueE (s : Syntax) : Nat := match s with
     | .mk cs => digits cs 0
   | .node _ _ => numValueE (kid s 0)
   | _ => 0
-def numTmGo (z sc : Tm) : Nat → Tm
-  | .zero => z
-  | .succ n => .app sc (numTmGo z sc n)
 def scopeVar (names : Scope) (x : String) : Elab := match Scope.lookupV names x with
   | .ok i => .ok (.var i)
   | .privTo m => .err (("'" +++ x) +++ "' is private to module " +++ m)
   | .missing => .err ("unknown identifier " +++ x)
-def scopeNatLit (names : Scope) (n : Nat) : Elab :=
-  match scopeVar names "Nat.zero" with
-  | .err m => .err m
-  | .ok z => match scopeVar names "Nat.succ" with
-    | .err m => .err m
-    | .ok sc => .ok (numTmGo z sc n)
+-- a placeholder literal: `closeG` replaces the dummy registration with the globals'
+-- `NatB` (so the kernel gets a native literal, not a unary `Nat.succ` chain)
+def scopeNatLit (n : Nat) : Elab :=
+  .ok (.nlit (knOfNat n) (.mk .star .star .star))
 def firstIdent : List Syntax → Option String
   | .nil => .none
   | .cons (.ident n) _ => .some n
@@ -489,7 +484,7 @@ def elab : Scope → Syntax → Elab
   | names, s => match strEq (kindOf s) "term.ident" with
     | .true => elab names (kid s 0)
     | .false => match strEq (kindOf s) "term.num" with
-    | .true => scopeNatLit names (numValueE s)
+    | .true => scopeNatLit (numValueE s)
     | .false => match strEq (kindOf s) "term.eq" with
     | .true => match firstIdent (kids (kid s 2)) with
       | .some c =>
