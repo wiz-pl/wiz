@@ -1891,6 +1891,18 @@ def tryEqSides (es : ES) (cx : Cx) (eq : Val) (v : Val) : Option ES :=
       | .none => .none
     | .none => .none
   | _ => .none
+-- two computed data-type equations: unify the original sides instead of the computed
+-- Σ values (whose proof/cast closures may differ across contexts even when the sides agree)
+def tryDataSidesBoth (es : ES) (cx : Cx) (a b : Val) : Option ES :=
+  match eqDataSidesO a with
+  | .some (.mk A a1 b1) => match eqDataSidesO b with
+    | .some (.mk A' a1' b1') => match unify es cx A A' with
+      | .some es1 => match unify es1 cx a1 a1' with
+        | .some es2 => unify es2 cx b1 b1'
+        | .none => .none
+      | .none => .none
+    | .none => .none
+  | .none => .none
 def unifyEqPre (es : ES) (cx : Cx) (a b : Val) : EqPre :=
   match isEqVal a with
   | .true => match isEqVal b with
@@ -1905,7 +1917,9 @@ def unifyEqPre (es : ES) (cx : Cx) (a b : Val) : EqPre :=
           | .some b2 => .done (unify es cx a b2)
           | .none => .skip
   | .false => match isEqVal b with
-    | .false => .skip
+    | .false => match tryDataSidesBoth es cx a b with
+      | .some es1 => .done (.some es1)
+      | .none => .skip
     | .true => match tryEqSides es cx b a with
       | .some es1 => .done (.some es1)
       | .none => match recomputeEq es a with
