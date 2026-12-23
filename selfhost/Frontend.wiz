@@ -212,6 +212,30 @@ def Scope.lookup (sc : Scope) (x : String) : Option Nat := match Scope.lookupV s
 inductive Elab where
   | ok (t : Tm)
   | err (msg : String)
+-- a numeral in the scope-checked path (inductive/structure fields): `Nat` written as
+-- `Nat.succ` applications, resolved from the scope (`Nat.zero`/`Nat.succ` are globals)
+partial def numValueE (s : Syntax) : Nat := match s with
+  | .atom d => match d with
+    | .mk cs => digits cs 0
+  | .node _ _ => numValueE (kid s 0)
+  | _ => 0
+def numTmGo (z sc : Tm) : Nat → Tm
+  | .zero => z
+  | .succ n => .app sc (numTmGo z sc n)
+def scopeVar (names : Scope) (x : String) : Elab := match Scope.lookupV names x with
+  | .ok i => .ok (.var i)
+  | .privTo m => .err (("'" +++ x) +++ "' is private to module " +++ m)
+  | .missing => .err ("unknown identifier " +++ x)
+def scopeNatLit (names : Scope) (n : Nat) : Elab :=
+  match scopeVar names "Nat.zero" with
+  | .err m => .err m
+  | .ok z => match scopeVar names "Nat.succ" with
+    | .err m => .err m
+    | .ok sc => .ok (numTmGo z sc n)
+def firstIdent : List Syntax → Option String
+  | .nil => .none
+  | .cons (.ident n) _ => .some n
+  | .cons _ rest => firstIdent rest
 
 -- the names a binder introduces, and its type (if any)
 -- the non-atom children (a `sepBy` list without its separators)
@@ -464,6 +488,21 @@ def elab : Scope → Syntax → Elab
         | .false => .err ("unknown identifier " +++ n)
   | names, s => match strEq (kindOf s) "term.ident" with
     | .true => elab names (kid s 0)
+    | .false => match strEq (kindOf s) "term.num" with
+    | .true => scopeNatLit names (numValueE s)
+    | .false => match strEq (kindOf s) "term.eq" with
+    | .true => match firstIdent (kids (kid s 2)) with
+      | .some c =>
+        if Bool.or (strEq c "true") (strEq c "false") then
+          match scopeVar names "Bool" with
+          | .err m => .err m
+          | .ok bt => match scopeVar names (String.append "Bool." c) with
+            | .err m => .err m
+            | .ok bv => match elab names (kid s 0) with
+              | .err m => .err m
+              | .ok lhs => .ok (.eq bt lhs bv)
+        else .err "unsupported syntax term.eq"
+      | .none => .err "unsupported syntax term.eq"
     | .false => match strEq (kindOf s) "term.paren" with
       | .true => elab names (kid s 1)
       | .false => match strEq (kindOf s) "term.ascription" with

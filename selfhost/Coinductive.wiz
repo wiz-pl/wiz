@@ -290,6 +290,8 @@ def closeG (inline : Bool) (gs : Globals) : Nat → Tm → Tm
   | d, .pi q i j a b => .pi q i j (closeG inline gs d a) (closeG inline gs (d + 1) b)
   | d, .lam b => .lam (closeG inline gs (d + 1) b)
   | d, .app f a => .app (closeG inline gs d f) (closeG inline gs d a)
+  -- (Bool equations in inductive fields, from the scope-checked path)
+  | d, .eq A a b => .eq (closeG inline gs d A) (closeG inline gs d a) (closeG inline gs d b)
   | d, .letE ty v b => .letE (closeG inline gs d ty) (closeG inline gs d v) (closeG inline gs (d + 1) b)
   | d, .ann t ty => .ann (closeG inline gs d t) (closeG inline gs d ty)
   -- (21an) `A × B` is a `.sigma`, whose second component is under the pair's binder:
