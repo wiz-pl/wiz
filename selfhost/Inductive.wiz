@@ -1860,6 +1860,14 @@ def headUnfold (v : Val) : Option Val := match v with
 inductive EqPre where
   | skip
   | done (res : Option ES)
+-- the kernel's conversion at the type of a neutral: covers eta (a variable of a
+-- sigma type against a pair) and proof irrelevance (a projection in a proposition
+-- against a proof term), which the untyped structural comparison does not see
+def neutralConv (c : TCtx) (a b : Val) : Bool := match a with
+  | .vne h sp => conv c (typeOfNe c h sp) a b
+  | _ => match b with
+    | .vne h sp => conv c (typeOfNe c h sp) a b
+    | _ => .false
 mutual
 -- `isEq` in `Elab/Unify.lean`: a stuck equation against something that is not one may
 -- compute now (`recomputeEq`), or unify its original sides with a data type's computed
@@ -2240,7 +2248,12 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
     | .vpair a2 b2 => match unify es cx a1 a2 with
       | .some es1 => unify es1 cx b1 b2
       | .none => .none
-    | _ => unifyConv es cx a b
+    -- eta: a pair against a neutral of a sigma type compares against its projections
+    | _ => match unify es cx a1 (vfst b) with
+      | .some es1 => match unify es1 cx b1 (vsnd b) with
+        | .some es2 => .some es2
+        | .none => unifyConv es cx a b
+      | .none => unifyConv es cx a b
   | .vup x => match b with
     | .vup y => unify es cx x y
     | _ => unifyConv es cx a b
@@ -2283,6 +2296,12 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
         -- here, and the conversion is the kernel's.
         | .none => unifyConv es1 cx a b
       | .none => .none
+    -- the symmetric eta case: a neutral of a sigma type against a pair
+    | .vpair a2 b2 => match unify es cx (vfst a) a2 with
+      | .some es1 => match unify es1 cx (vsnd a) b2 with
+        | .some es2 => .some es2
+        | .none => unifyConv es cx a b
+      | .none => unifyConv es cx a b
     | .vmu _ _ _ _ _ => unifyOtherFam es cx a b
     | .vnu _ _ _ _ _ => unifyOtherFam es cx a b
     | _ => unifyConv es cx a b
@@ -2296,13 +2315,15 @@ def unifyS (es : ES) (cx : Cx) (a b : Val) : Option ES := match a with
 -- constructor *value* on the other side (`.vcon`) then meets its `.vcon` form.
 def unifyConv (es : ES) (cx : Cx) (a b : Val) : Option ES := match convTy (Cx.c cx) a b with
   | .true => .some es
-  | .false => match a with
-    | .vnat _ _ => match b with
-      | .vnat _ _ => .none
-      | _ => unify es cx (natView a) b
-    | _ => match b with
-      | .vnat _ _ => unify es cx a (natView b)
-      | _ => .none
+  | .false => match neutralConv (Cx.c cx) a b with
+    | .true => .some es
+    | .false => match a with
+      | .vnat _ _ => match b with
+        | .vnat _ _ => .none
+        | _ => unify es cx (natView a) b
+      | _ => match b with
+        | .vnat _ _ => unify es cx a (natView b)
+        | _ => .none
 -- the arguments' spine, pairwise. `x` is the head the spine applies (its Π domains
 -- type the arguments); on a failure to *unify* two arguments the comparison still
 -- succeeds when the kernel's conversion does at that domain — a stuck case or definition
