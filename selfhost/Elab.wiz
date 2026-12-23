@@ -1043,21 +1043,37 @@ def splitDotsGo (cur : String) : List Char → List String
 def splitDots (n : String) : List String := match n with
   | .mk cs => splitDotsGo (String.mk .nil) cs
 -- the projection `T.f t`, for `t : T …`; a dotted field name is one projection per part
+def projSeg (gs : Globals) (es : ES) (cx : Cx) (bt : Tm) (bty : Val) (f : String) (T : String) : HE :=
+  match identHead gs es cx (String.append (String.append T ".") f) with
+  | .ok pt pty es3 pm => match insertImplicits gs es3 cx pt pty pm with
+    | .ok pt' pty' es4 => match whnf (force es4 pty') with
+      | .vpi _ _ _ dom env cod => match unify es4 cx bty dom with
+        | .some es5 => .ok (.app pt' bt) (codAt cx env cod bt) es5 .nil
+        | .none => .err (String.append "cannot apply the projection " f)
+      | _ => .err (String.append "not a projection: " f)
+    | .err msg => .err msg
+  | e => e
+-- a type alias (`Word.U8` is `Word.UIntN 8`) hides the type whose field projection
+-- `T.f` is declared; try each glued head along the alias definition value
+partial def projFind (gs : Globals) (es : ES) (cx : Cx) (bt : Tm) (bty : Val) (f : String) : Nat → Val → HE
+  | .zero, _ => .err (String.append "no field " f)
+  | .succ k, tyv => match force es tyv with
+    | .vglued (.hconst T _ _ _ _) _ thunk =>
+      match identHead gs es cx (String.append (String.append T ".") f) with
+      | .ok _ _ _ _ => projSeg gs es cx bt bty f T
+      | .err e => match thunk () with
+        | .vglued (.hconst T2 _ _ _ _) _ _ =>
+          if strEq T2 T then .err e
+          else projFind gs es cx bt bty f k (force es (thunk ()))
+        | _ => .err e
+    | _ => .err (String.append "no field " f)
 def projTGo (gs : Globals) (es : ES) (cx : Cx) (bt : Tm) (bty : Val) : List String → HE
   | .nil => .err "no field"
-  | .cons f rest => match force es bty with
-    | .vglued (.hconst T _ _ _ _) _ _ => match identHead gs es cx (String.append (String.append T ".") f) with
-      | .ok pt pty es3 pm => match insertImplicits gs es3 cx pt pty pm with
-        | .ok pt' pty' es4 => match whnf (force es4 pty') with
-          | .vpi _ _ _ dom env cod => match unify es4 cx bty dom with
-            | .some es5 => match rest with
-              | .nil => .ok (.app pt' bt) (codAt cx env cod bt) es5 .nil
-              | .cons _ _ => projTGo gs es5 cx (.app pt' bt) (codAt cx env cod bt) rest
-            | .none => .err (String.append "cannot apply the projection " f)
-          | _ => .err (String.append "not a projection: " f)
-        | .err msg => .err msg
-      | e => e
-    | _ => .err (String.append "no field " f)
+  | .cons f rest => match projFind gs es cx bt bty f 16 bty with
+    | .ok t' ty' es' _ => match rest with
+      | .nil => .ok t' ty' es' .nil
+      | .cons _ _ => projTGo gs es' cx t' ty' rest
+    | .err m => .err m
 def projT (gs : Globals) (es : ES) (cx : Cx) (bt : Tm) (bty : Val) (f : String) : HE :=
   projTGo gs es cx bt bty (splitDots f)
 -- a numeral `n`: an exact kernel literal when the type has a `builtin nat` registration
