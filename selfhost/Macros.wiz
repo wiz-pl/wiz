@@ -834,7 +834,8 @@ inductive AttrAct where
   | deriver
   | implementedBy
   | defaultInstance
-  -- (recorded, not used: `[simp]`/`[hint]`/`[binop]` fill sets that a `simp`/`auto` reads, and
+  | binop
+  -- (recorded, not used: `[simp]`/`[hint]` fill sets that a `simp`/`auto` reads, and
   -- there is no such tactic here yet — but the command is ACCEPTED, as the host accepts it)
   | recorded
 inductive AttrDecl where
@@ -847,7 +848,7 @@ def attrTable : List AttrDecl :=
   (.cons (.mk "command.attrSimp" .recorded)
   (.cons (.mk "command.attrHint" .recorded)
   (.cons (.mk "command.attrHintKind" .recorded)
-  (.cons (.mk "command.attrBinop" .recorded)
+  (.cons (.mk "command.attrBinop" .binop)
   (.cons (.mk "command.attrMacro" .recorded)
   (.cons (.mk "command.attrTactic" .recorded)
   (.cons (.mk "command.attrUnexpander" .recorded) .nil))))))))))
@@ -887,6 +888,11 @@ def attrAny (gs : Globals) (stx : Syntax) : Option LinkR :=
       | .some .defaultInstance => match kid stx 5 with
         | .ident f => LinkR.mk .none (Globals.markDefaultInst gs f)
         | _ => LinkR.mk (.some "error: attribute [default_instance] needs an instance name") gs
+      | .some .binop => match kid stx 4 with
+        | .ident f => match setClassBinop gs f with
+          | .some gs1 => LinkR.mk .none gs1
+          | .none => LinkR.mk (.some ("error: " +++ f +++ " is not a method of a class")) gs
+        | _ => LinkR.mk (.some "error: attribute [binop] needs a name") gs
       | .some .recorded => match strEq k "command.attrSimp" with
         | .false => match strEq k "command.attrTactic" with
           -- `attribute [tactic K] f`: `Globals.tacs` (the host's `Scope.tactics`); `elabBy`
@@ -1413,7 +1419,7 @@ def deriveClassOn (gs : Globals) (C T : String) : DerivedR := match Globals.deri
   | .none => .err ("error: no deriver for " +++ C +++ " (register one with `attribute [deriver " +++ C +++ "] f`)")
   | .some ref => match Globals.class gs C with
     | .none => deriveErr C T (C +++ " is not a class (declare it with `class`)")
-    | .some (.mk methods _) => match Nat.beq (classArity gs C) 1 with
+    | .some (.mk methods _ _) => match Nat.beq (classArity gs C) 1 with
       | .false => deriveErr C T ("the class takes " +++ IO.Nat.toString (classArity gs C)
           +++ " parameters; a derived instance is for a class of one type parameter")
       | .true => match Globals.ind gs T with

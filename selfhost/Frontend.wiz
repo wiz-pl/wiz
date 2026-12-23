@@ -582,7 +582,7 @@ def List.reverseOf {A : Type} : List A → List A → List A
 -- FIXES them, so a class problem with a hole there is still solvable (the host's
 -- `ClassInfo.outParams`, `Wiz/Elab/Basic.lean:37`, computed the same way at `class`).
 inductive ClassInfo where
-  | mk (methods : List String) (outParams : List Bool)
+  | mk (methods : List String) (outParams : List Bool) (binop : Bool)
 -- (A10) an instance: the class it is for, its global's name, its priority (as
 -- `(priority := n)`, 1000 by default) and its declaration order (later first). Two
 -- instances may not have definitionally equal types (our duplicate check); so priority

@@ -1274,7 +1274,7 @@ def resolveOne (gs : Globals) (es : ES) (p : PInst) : InstRes :=
     | .other => .err (stuckMsg p)
     | .mk C args => match Globals.class gs C with
       | .none => .err (String.append (String.append C " is not a class: ") (goalShow p))
-      | .some (.mk _ outs) => match inputsClosed es d outs args with
+      | .some (.mk _ outs _) => match inputsClosed es d outs args with
         -- (`let m := n + n; m + n`: the second `+` is `HAdd ?γ Nat ?δ` until the first problem
         -- fixes `?γ`, so it waits rather than failing the declaration). A DEFAULT
         -- instance's own type can fix the open inputs (`instHMul : HMul A A A` turns

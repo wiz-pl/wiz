@@ -1079,6 +1079,75 @@ def numeralUnary (gs : Globals) (es : ES) (cx : Cx) (n : Nat) : TE :=
       | .err _ => .ok (iterApp sc n z) zty es
     | .err m => .err m
   | .err _ => .err "numerals need Nat.zero and Nat.succ"
+-- (HD9) a numeral `n` at a type `A` other than the `builtin nat` type:
+-- `@OfNat.ofNat A n ?inst`, with an instance problem `OfNat A n` (the host's
+-- `ofNatLit?`). `none` when there is no `OfNat` class or projection.
+def ofNatLit (gs : Globals) (es : ES) (cx : Cx) (n : Nat) (A : Val) : Option TE :=
+  match Globals.class gs "OfNat" with
+  | .none => .none
+  | .some _ =>
+    match identHead gs es cx "OfNat.ofNat" with
+    | .err _ => .none
+    | .ok tm ty es1 _ =>
+      match whnf (force es1 ty) with
+      | .vpi q i j dom env cod =>
+        let d := Cx.lvl cx;
+        let qA := quote d A;
+        let t1 := .app tm qA;
+        let ty1 := eval (.cons A env) cod;
+        match whnf (force es1 ty1) with
+        | .vpi q2 i2 j2 domN envN codN =>
+          match numeral gs es1 cx n with
+          | .err _ => .none
+          | .ok tn _ es2 =>
+            let vn := eval (TCtx.env (Cx.c cx)) tn;
+            let t2 := .app t1 tn;
+            let ty2 := eval (.cons vn envN) codN;
+            match whnf (force es2 ty2) with
+            | .vpi q3 i3 j3 domI envI codI =>
+              match newMeta es2 cx domI with
+              | .mk mt es3 =>
+                let es4 := ES.pinst es3 (.mk mt domI cx);
+                let t3 := .app t2 mt;
+                .some (.ok t3 A es4)
+            | _ => .none
+        | _ => .none
+      | _ => .none
+def hasDefaultInstC : List InstInfo → String → Bool
+  | .nil, _ => .false
+  | .cons (.mk c _ _ _ d) rest, C => match Bool.and (strEq c C) d with
+    | .true => .true
+    | .false => hasDefaultInstC rest C
+def hasOfNatDefault (gs : Globals) : Bool :=
+  match Globals.class gs "OfNat" with
+  | .none => .false
+  | .some _ => hasDefaultInstC (Globals.insts gs) "OfNat"
+def numFallback (gs : Globals) (es : ES) (cx : Cx) (n : Nat) (ty : Val) : TE :=
+  match numeral gs es cx n with
+  | .err m => .err m
+  | .ok tn tny es1 => match unifyLater es1 cx ty tny with
+    | .some es2 => .ok tn ty es2
+    | .none => .err (String.append (String.append "type mismatch: expected " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es1 ty))))
+        (String.append ", got " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es1 tny)))))
+def checkNumT (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) : TE :=
+  let n := numValue s;
+  let tyF := whnf (force es ty);
+  match natBOf gs es cx with
+  | .none => numeral gs es cx n
+  | .some nb =>
+    match headMeta es ty with
+    | .true =>
+      match hasOfNatDefault gs with
+      | .true => match ofNatLit gs es cx n ty with
+        | .some te => te
+        | .none => numFallback gs es cx n ty
+      | .false => numFallback gs es cx n ty
+    | .false =>
+      match convTy (Cx.c cx) tyF (natTyOf nb) with
+      | .true => numeral gs es cx n
+      | .false => match ofNatLit gs es cx n ty with
+        | .some te => te
+        | .none => numFallback gs es cx n ty
 -- a string literal: `String.mk [Char.mk c₁, …]` (stage 19a)
 def charsTm (lcons lnil ch cmk : Tm) (num : Nat → Tm) : List Char → Tm
   | .nil => .app lnil ch
@@ -1217,25 +1286,64 @@ def inferRefl (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT) 
 def rflNotEq (cx : Cx) (d : Nat) (v : Val) : TE :=
   .err (String.append "rfl: the expected type is not an equation (it may have computed further): "
     (show (scopeNames (Cx.sc cx)) d (quote d v)))
+-- the proof `rfl` builds against a type that already computed: an equation is `refl`;
+-- `True` is `()`; a computed Σ (an equation at a product or data type) is a pair of the
+-- component proofs; a Π is a lambda over the assumption (the host's `rflProof`).
+inductive RflR where
+  | ok (t : Tm) (es : ES)
+  | no
+partial def rflProof (gs : Globals) (es : ES) (cx : Cx) (ty : Val) : RflR :=
+  let d := Cx.lvl cx;
+  match whnf (force es ty) with
+  | .vne (.heq A a b) .snil =>
+    let es1 := match unify es cx a b with
+      | .some e => e
+      | .none => es;
+    .ok (.eqRefl (quote d A) (quote d a)) es1
+  | .vne (.heqTy X Y) .snil =>
+    let es1 := match unify es cx X Y with
+      | .some e => e
+      | .none => es;
+    .ok (.tyRefl (quote d X)) es1
+  | .vunit _ => .ok .star es
+  | .vsigma q i j fst env body =>
+    match fst, env with
+    -- an equation of propositions `a = b` computes to `vIff a b`, a Σ of the two
+    -- implications whose environment holds the two sides; when they are convertible,
+    -- `refl Prop a` is the proof (the host's `eqSigmaSides?`).
+    | .vpi _ _ _ _ _ _, .cons a (.cons b .nil) =>
+      match unify es cx a b with
+      | .some es' => .ok (.eqRefl (quote d (.vsort (ln 0))) (quote d a)) es'
+      | .none => .no
+    | _, _ =>
+      match rflProof gs es cx fst with
+      | .ok pa es1 =>
+        let va := eval (TCtx.env (Cx.c cx)) pa;
+        let sndTy := eval (.cons va env) body;
+        match rflProof gs es1 cx sndTy with
+        | .ok pb es2 => .ok (.pair pa pb) es2
+        | r => r
+      | r => r
+  | .vpi q i j dom env cod =>
+    let cx' := Cx.bind cx "_" dom;
+    let bodyTy := eval (.cons (fresh d) env) cod;
+    match rflProof gs es cx' bodyTy with
+    | .ok pb es1 => .ok (.lam pb) es1
+    | r => r
+  | _ => .no
 -- `rfl` against the expected type: an equation, at a term (`refl A a`) or between types
 -- (`reflTy X`), or a proposition that computed to `True` (`()`). The kernel checks it.
 def checkRfl (gs : Globals) (es : ES) (cx : Cx) (ty : Val) : TE :=
   let d := Cx.lvl cx;
-  match whnf ty with
-  | .vne (.heq A a b) .snil => .ok (.eqRefl (quote d A) (quote d a)) ty es
-  | .vne (.heqTy X Y) .snil => .ok (.tyRefl (quote d X)) ty es
-  | .vunit _ => .ok .star ty es
-  -- an equation of propositions `a = b` computes to `vIff a b`, a Σ of the two
-  -- implications, so the head is no longer an `Eq` (`vEq` at `Prop`). `vIff` keeps the
-  -- sides in the Σ's environment; when they are convertible, `refl Prop a` is the proof
-  -- (the host's `rflProof`/`eqSigmaSides?` does the same). Without this, `rfl` at
-  -- `¬ P = (P → False)` or `(∃ x, P x) = Ex …` reported "not an equation".
+  let tyF := whnf (force es ty);
+  match tyF with
+  -- an equation of propositions / computed equation whose sides are convertible
   | .vsigma _ _ _ (.vpi _ _ _ _ _ _) (.cons a (.cons b .nil)) _ =>
     -- (`unify`, not `convTy`: the sides may still hold implicit metavariables, as the
     -- `∃` rewrite's `Ex (fun x => P x)` does; the command zonks the proof afterwards)
     match unify es cx a b with
     | .some es' => .ok (.eqRefl (quote d (.vsort (ln 0))) (quote d a)) ty es'
-    | .none => rflNotEq cx d ty
+    | .none => rflNotEq cx d tyF
   -- (A17) an expected type that is still an unsolved metavariable: `rfl`'s type is
   -- `?A = ?a`; solve the hole with that equation (fresh `?A`, `?a`) and return the refl,
   -- as the host's `rfl` elaborates against an unknown expected type. Without this the
@@ -1249,11 +1357,15 @@ def checkRfl (gs : Globals) (es : ES) (cx : Cx) (ty : Val) : TE :=
         match newMeta es1 cx Av with
         | .mk at es2 =>
           let av := eval env at;
-          match unify es2 cx ty (vEq Av av av) with
+          match unify es2 cx tyF (vEq Av av av) with
           | .some es3 => .ok (.eqRefl (quote d Av) (quote d av)) ty es3
-          | .none => rflNotEq cx d ty
-    | .none => rflNotEq cx d ty
-  | v => rflNotEq cx d v
+          | .none => rflNotEq cx d tyF
+    | .none => match rflProof gs es cx tyF with
+      | .ok t es1 => .ok t ty es1
+      | .no => rflNotEq cx d tyF
+  | _ => match rflProof gs es cx tyF with
+    | .ok t es1 => .ok t ty es1
+    | .no => rflNotEq cx d tyF
 -- `cast e t` along `e : A ≡ B`: `coe A B e t : B` (`t : A`)
 def inferCast (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT) : TE :=
   match inferT gs es cx (kid s 1) (spKid sp 1) with
@@ -1555,6 +1667,7 @@ def inferT1Kinds1 : Std.StrMap InferEntry :=
 -- the kind, and `checkT0`'s chain keeps its copy.
 def checkTKinds : Std.StrMap CheckEntry :=
   kindTableCheck [
+    ("term.num", fun gs es cx s ty _ => .some (checkNumT gs es cx s ty)),
     ("term.letUnit", fun gs es cx s ty _ => .some (letUnitT gs es cx s (.some ty))),
     ("term.letPair", fun gs es cx s ty _ => .some (letPairT gs es cx s ty)),
     ("term.letTuple", fun gs es cx s ty _ => .some (letPairT gs es cx (letTupleToPairs s) ty)),
