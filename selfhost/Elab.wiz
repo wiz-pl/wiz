@@ -2626,6 +2626,31 @@ def checkIdent (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT)
       | .ok t' ty' es' => checkUnified gs es' cx ty ty' t'
       | .err m => .err m
   | .err m => .err m
+-- `refl a` checked against an expected equation: infer first, then retry checking `a`
+-- against the expected equation's type so the expected sides solve its holes (the host's
+-- `term.refl` check; e.g. `Lt.congr (refl 0) e h` with the equation's sides still metas).
+def reflFail (cx : Cx) (ty : Val) (es : ES) (ty' : Val) : TE :=
+  .err (String.append (String.append "type mismatch: expected " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es ty))))
+    (String.append ", got " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es ty')))))
+def checkTermRefl (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) (sp : Option SpT) : TE :=
+  match inferT gs es cx s sp with
+  | .ok t ty' es1 => match unify es1 cx ty ty' with
+    | .some es2 => .ok t ty es2
+    | .none => match whnf (force es1 ty) with
+      | .vne (.heq A0 _ _) .snil =>
+        let A := force es1 A0;
+        match whnf A with
+        | .vsort _ => reflFail cx ty es1 ty'
+        | _ => match checkT gs es cx (kid s 1) A (spKid sp 1) with
+          | .ok a _ es2 =>
+            let va := eval (TCtx.env (Cx.c cx)) a;
+            let t2 : Tm := .eqRefl (quote (Cx.lvl cx) A) a;
+            match unifyLater es2 cx ty (vEq A va va) with
+            | .some es3 => .ok t2 ty es3
+            | .none => reflFail cx ty es2 ty'
+          | .err m => .err m
+      | _ => reflFail cx ty es1 ty'
+  | .err m => .err m
 -- check `s` against `ty`
 -- check `s` against `ty`; `sp` is `s`'s span from the parser's side table (playground LSP,
 -- stage 2), recorded with `ty` for `wiz/plainTermGoal`
@@ -2669,6 +2694,8 @@ def checkT0 (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) (sp0 : Op
         | .true => letPatT gs es cx s (.some ty)
         | .false => match strEq k "term.rfl" with
         | .true => checkRfl gs es cx (force es ty)
+        | .false => match strEq k "term.refl" with
+        | .true => checkTermRefl gs es cx s ty sp
         | .false => match strEq k "term.absurd" with
         -- `absurd h`: `h` is a proof of `False`/`Empty` and the expected type is what the
         -- proof eliminates into (`exfalso`). The host's rule (`Term.lean:1741`): infer the

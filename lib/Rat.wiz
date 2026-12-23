@@ -493,7 +493,7 @@ def Rat.Q.mul_inv (p : Rat.Q) (h : ¬ (p.num = 0)) : p * Rat.Q.inv p ≈ 1 := Ra
 def Rat.Q.inv_mul (p : Rat.Q) (h : ¬ (p.num = 0)) : Rat.Q.inv p * p ≈ 1 := Rat.Q.trans (Rat.Q.mul_comm (Rat.Q.inv p) p) (Rat.Q.mul_inv p h)
 /-- A positive rational has a non-zero numerator. -/
 def Rat.Q.num_ne_zero_of_pos (p : Rat.Q) (h : 0 < p) (e : p.num = 0) : False :=
-  IntOrder.Int.Lt.irrefl 0 (IntOrder.Int.Lt.congr (refl (0 : Int)) e (Rat.Q.pos_of_lt h))
+  IntOrder.Int.Lt.irrefl 0 (IntOrder.Int.Lt.congr (refl 0) e (Rat.Q.pos_of_lt h))
 /-- The inverse of a positive fraction is positive. -/
 def Rat.Q.invAux_pos (d : Int) (hd : IntOrder.Int.Lt 0 d) : (a : Int) → IntOrder.Int.Lt 0 a → Rat.Q.Pos (Rat.Q.invAux d hd a)
   | .ofNat .zero, h => absurd (IntOrder.Int.Lt.irrefl 0 h)
