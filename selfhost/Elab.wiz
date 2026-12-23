@@ -1967,16 +1967,24 @@ def appArgsT (gs : Globals) (es : ES) (cx : Cx) (f : Tm) (fty : Val) (m : List B
           match Bool.and (postponable a) (Bool.or (isMetaApp es dom) (funDomMeta es a dom)) with
           | .true => match strEq (kindOf (unparen a)) "term.match" with
             | .true => match checkT gs es cx a dom (spHead sps) with
-              | .ok ta _ es1 => match unify es1 cx (eval (TCtx.env (Cx.c cx)) mt) (eval (TCtx.env (Cx.c cx)) ta) with
-                | .some es2 => appArgsT gs es2 cx (.app f ta) (codAt cx env cod ta) (tailKinds m) rest post expected pre' (spTail sps)
+              | .ok ta _ es1 =>
+                let ta' := match zonk es1 (Cx.lvl cx) ta with
+                  | .some z => z
+                  | .none => ta;
+                match unify es1 cx (eval (TCtx.env (Cx.c cx)) mt) (eval (TCtx.env (Cx.c cx)) ta') with
+                | .some es2 => appArgsT gs es2 cx (.app f ta') (codAt cx env cod ta') (tailKinds m) rest post expected pre' (spTail sps)
                 | .none => TE.err "could not elaborate a constructor argument"
               | .err _ => appArgsT gs es cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
                   (.cons (.mk a dom mt) post) expected pre' (spTail sps)
             | .false => appArgsT gs es cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
                 (.cons (.mk a dom mt) post) expected pre' (spTail sps)
           | .false => match checkT gs es cx a dom (spHead sps) with
-            | .ok ta _ es1 => match unify es1 cx (eval (TCtx.env (Cx.c cx)) mt) (eval (TCtx.env (Cx.c cx)) ta) with
-              | .some es2 => appArgsT gs es2 cx (.app f ta) (codAt cx env cod ta) (tailKinds m) rest post expected pre' (spTail sps)
+            | .ok ta _ es1 =>
+              let ta' := match zonk es1 (Cx.lvl cx) ta with
+                | .some z => z
+                | .none => ta;
+              match unify es1 cx (eval (TCtx.env (Cx.c cx)) mt) (eval (TCtx.env (Cx.c cx)) ta') with
+              | .some es2 => appArgsT gs es2 cx (.app f ta') (codAt cx env cod ta') (tailKinds m) rest post expected pre' (spTail sps)
               | .none => TE.err "could not elaborate a constructor argument"
             | e => e
         | .nil => match Bool.and (postponable a) (Bool.or (isMetaApp es dom) (funDomMeta es a dom)) with
@@ -1985,7 +1993,11 @@ def appArgsT (gs : Globals) (es : ES) (cx : Cx) (f : Tm) (fty : Val) (m : List B
             -- check solves the expected metavariable (`(match k with …) + 1` is
             -- `HAdd ?α ?β Nat`, which no instance solves). A failed check postpones.
             | .true => match checkT gs es cx a dom (spHead sps) with
-              | .ok ta _ es1 => appArgsT gs es1 cx (.app f ta) (codAt cx env cod ta) (tailKinds m) rest post expected pre (spTail sps)
+              | .ok ta _ es1 =>
+                let ta' := match zonk es1 (Cx.lvl cx) ta with
+                  | .some z => z
+                  | .none => ta;
+                appArgsT gs es1 cx (.app f ta') (codAt cx env cod ta') (tailKinds m) rest post expected pre (spTail sps)
               | .err _ => match newMeta es cx dom with
                 | .mk mt es1 => appArgsT gs es1 cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
                     (.cons (.mk a dom mt) post) expected pre (spTail sps)
@@ -1993,7 +2005,11 @@ def appArgsT (gs : Globals) (es : ES) (cx : Cx) (f : Tm) (fty : Val) (m : List B
               | .mk mt es1 => appArgsT gs es1 cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
                   (.cons (.mk a dom mt) post) expected pre (spTail sps)
           | .false => match checkT gs es cx a dom (spHead sps) with
-            | .ok ta _ es1 => appArgsT gs es1 cx (.app f ta) (codAt cx env cod ta) (tailKinds m) rest post expected pre (spTail sps)
+            | .ok ta _ es1 =>
+              let ta' := match zonk es1 (Cx.lvl cx) ta with
+                | .some z => z
+                | .none => ta;
+              appArgsT gs es1 cx (.app f ta') (codAt cx env cod ta') (tailKinds m) rest post expected pre (spTail sps)
             | e => e
       | ty => .err (String.append "not a function: its type is " (show .nil (Cx.lvl cx) (quote (Cx.lvl cx) ty)))
 -- the arguments of an application; with named ones, rewritten to positional first
@@ -2056,9 +2072,12 @@ def postSolve (es : ES) (cx : Cx) (dom : Val) (mt t : Tm) : Option ES :=
   -- unification can already have guessed a solution for it — e.g. `?f a =?= a` guesses
   -- `identity` — and the elaborated argument is the definition that must replace that
   -- guess; the expected type is checked again against the resulting term afterwards)
+  let t' := match zonk es (Cx.lvl cx) t with
+    | .some z => z
+    | .none => t;
   match metaHead mt 0 with
   | .mk i k => match Nat.beq k (Cx.lvl cx) with
-    | .true => match solveTm es cx i k (appArgs mt .nil) t (fun _ => eval env t) with
+    | .true => match solveTm es cx i k (appArgs mt .nil) t' (fun _ => eval env t') with
       | .some es1 => .some es1
       | .none => unifyAtFun es cx dom (eval env mt) (eval env t)
     | .false => unifyAtFun es cx dom (eval env mt) (eval env t)
