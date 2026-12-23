@@ -1721,15 +1721,13 @@ def inferT1Kinds : Std.StrMap InferEntry :=
             | .err m => .some (.err m)
           | e => .some e),
     ("term.fun",
-        fun gs es cx s sp => match Nat.beq (lenL (binders (kids (kid s 1)))) (lenL (fieldsOf (kids (kid s 1)))) with
-          | .true => match binderQs (kids (kid s 1)) with
-            -- annotate: the kernel can't infer the type of a bare lambda (e.g. `(fun x => b) a`),
-            -- as the host frontend's `infer` does for `term.fun`
-            | .some qs => .some (match inferLams gs es cx (binderDflts (kids (kid s 1))) qs (fieldsOf (kids (kid s 1))) (kid s 3) (spKid sp 3) with
-              | .ok t ty es2 => .ok (.ann t (quote (Cx.lvl cx) (force es2 ty))) ty es2
-              | e => e)
-            | .none => .some (.err qtyErr)
-          | .false => .some (.err "cannot infer the type of a λ; add a type ascription")),
+        fun gs es cx s sp => match binderQs (kids (kid s 1)) with
+          -- annotate: the kernel can't infer the type of a bare lambda (e.g. `(fun x => b) a`),
+          -- as the host frontend's `infer` does for `term.fun`
+          | .some qs => .some (match inferLams gs es cx (binderDflts (kids (kid s 1))) qs (funFields (kids (kid s 1))) (kid s 3) (spKid sp 3) with
+            | .ok t ty es2 => .ok (.ann t (quote (Cx.lvl cx) (force es2 ty))) ty es2
+            | e => e)
+          | .none => .some (.err qtyErr)),
     ("term.structUpdate", fun gs es cx s _ => .some (structUpdT gs es cx s)),
     ("term.szInf", fun _ es _ _ _ => .some (.ok .szInf .vsize es)),
     ("term.szSuc",
@@ -1875,11 +1873,35 @@ def anonT (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) (sp : Optio
               (String.append " has " (IO.Nat.toString (lenL cs))))
         | .none => .err bad
       | .none => .err bad
--- `fun (x : A) … => b` with every binder typed: `(x : A) → B` (stage 20a)
+-- a `fun`'s fields, including untyped binders (which `fieldsOf` skips): their type is
+-- `.missing`, so `inferLams` gives them a fresh type metavariable
+def funFields : List Syntax → List Field
+  | .nil => .nil
+  | .cons b bs =>
+    let ty : Syntax := match binderType b with
+      | .some t => t
+      | .none => .missing;
+    let q : Q := match binderQ b with
+      | .some q => q
+      | .none => .qw;
+    List.append (fieldsNamed q (fieldKind b) ty (binderNames b)) (funFields bs)
+-- `fun x y => b` (stage 20a): a typed binder is checked as written; an untyped one
+-- gets a fresh type metavariable in the sort `Sort ?u`, as the host's `inferFun` does
+-- (`(fun y => y) (c + x)` can then let the application's argument fix `?u` and `?A`)
 def inferLams (gs : Globals) (es : ES) (cx : Cx) (ds : List Bool) (qs : List Q) : List Field → Syntax → Option SpT → TE
   | .nil, body, sp => inferT gs es cx body sp
   | .cons (.mk x _ _ aS) rest, body, sp => match strEq (kindOf aS) "" with
-    | .true => .err "cannot infer the type of a λ; add a type ascription"
+    | .true =>
+      match newLvl es with
+      | .mk l es0 =>
+        match newImplicit es0 cx (.vsort l) with
+        | .mk A es1 =>
+          let Av := eval (TCtx.env (Cx.c cx)) A;
+          let la : Val := .vsort l;
+          let cx' := Cx.bind cx x Av;
+          match inferLams gs es1 cx' (tailB ds) (tailQ qs) rest body sp with
+          | .ok b bty es2 => .ok (.lam b) (eval (TCtx.env (Cx.c cx)) (piTm (implicitQ (headB ds) (headQ qs) es1 Av la) A (quote (Cx.lvl cx') (force es2 bty)))) es2
+          | e => e
     | .false => match inferType gs es cx aS with
       | .ok A la es1 =>
         let Av := eval (TCtx.env (Cx.c cx)) A;

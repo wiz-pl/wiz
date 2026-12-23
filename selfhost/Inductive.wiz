@@ -1037,22 +1037,73 @@ def applyMetaSpine (k : Nat) (sol : Tm) (sp : Spine) : Option Val :=
   match ctxArgsOpt (takeL k ops) with
   | .some as => .some (applySpOps (eval (envOf as .nil) sol) (dropL k ops))
   | .none => .none
+-- a solved metavariable in a value (`?m` whose solution is now known), checked below
+-- so a glued head's stored spine can be resolved before the head is unfolded
+def valHasSolvedMeta (es : ES) (v : Val) : Bool := match v with
+  | .vne (.haxiom n _) _ => match metaId n with
+    | .some i => match ES.get es i with
+      | .mk _ (.some _) _ _ => .true
+      | _ => .false
+    | .none => .false
+  | _ => .false
+partial def spineHasSolvedMeta (es : ES) : Spine → Bool
+  | .snil => .false
+  | .sapp sp a => Bool.or (spineHasSolvedMeta es sp) (valHasSolvedMeta es a)
+  | .sfst sp => spineHasSolvedMeta es sp
+  | .ssnd sp => spineHasSolvedMeta es sp
+  | .secase sp _ _ _ => spineHasSolvedMeta es sp
+  | .ssplit sp _ _ _ _ => spineHasSolvedMeta es sp
+  | .sabsurd sp _ => spineHasSolvedMeta es sp
+  | .sdelim sp _ _ _ _ _ _ => spineHasSolvedMeta es sp
+  | .sind sp _ _ _ _ _ _ _ => spineHasSolvedMeta es sp
+  | .ssfix sp _ _ _ _ _ _ _ _ => spineHasSolvedMeta es sp
+  | .sscase sp _ _ _ _ _ _ _ _ _ => spineHasSolvedMeta es sp
+  | .sout sp => spineHasSolvedMeta es sp
+  | .sdown sp => spineHasSolvedMeta es sp
+  | .ssigq sp _ _ _ _ _ => spineHasSolvedMeta es sp
+-- the declared type of a constant is a type former when, after its Π binders, it is a
+-- sort: forcing such a head with resolved spine arguments is unnecessary and changes the
+-- read-back type (it is a type, not a computation to unfold)
+def tyIsTypeFormer : Tm → Bool
+  | .pi _ _ _ _ b => tyIsTypeFormer b
+  | .univ _ => .true
+  | .prop => .true
+  | .sortL _ => .true
+  | _ => .false
 -- solved metavariables only, without unfolding glued definitions (`forceMeta` in the
 -- host): the unifier compares two glued applications of one definition by their spines
--- before either is unfolded (`Nat.pred ?a =?= Nat.pred a`, `HAdd.hAdd ... ?a =?= ... a`)
+-- before either is unfolded (`Nat.pred ?a =?= Nat.pred a`, `HAdd.hAdd ... ?a =?= ... a`).
+-- Its own spine's solved arguments are resolved before the solution is applied: the
+-- solution is a lambda over the context then arguments (`?f Γ a`), and a raw solved `a`
+-- would be substituted into the body as a metavariable the evaluator cannot resolve.
+-- a solved metavariable's application, replaced by its solution. Level metavariables are
+-- solved after the values that mention them were built, so a forced value is rebuilt
+-- with their solutions in every level it carries (the frontend's `instLevel`).
+mutual
 partial def forceMeta (es : ES) (v : Val) : Val := match v with
   | .vne (.haxiom n _) sp => match metaId n with
     | .some i => match ES.get es i with
-      | .mk k (.some sol) _ _ => match applyMetaSpine k sol sp with
+      | .mk k (.some sol) _ _ => match applyMetaSpine k sol (forceSpineMeta es sp) with
         | .some v1 => forceMeta es v1
         | .none => v
       | _ => v
     | .none => v
   | _ => v
--- a solved metavariable's application, replaced by its solution. Level metavariables are
--- solved after the values that mention them were built, so a forced value is rebuilt
--- with their solutions in every level it carries (the frontend's `instLevel`).
-mutual
+partial def forceSpineMeta (es : ES) : Spine → Spine
+  | .snil => .snil
+  | .sapp sp a => .sapp (forceSpineMeta es sp) (forceMeta es a)
+  | .sfst sp => .sfst (forceSpineMeta es sp)
+  | .ssnd sp => .ssnd (forceSpineMeta es sp)
+  | .secase sp env m bs => .secase (forceSpineMeta es sp) env m bs
+  | .ssplit sp env q m b => .ssplit (forceSpineMeta es sp) env q m b
+  | .sabsurd sp m => .sabsurd (forceSpineMeta es sp) m
+  | .sdelim sp v P a b c d => .sdelim (forceSpineMeta es sp) v P a b c d
+  | .sind sp l I D v P m i => .sind (forceSpineMeta es sp) l I D v P m i
+  | .ssfix sp l I D v P f s i => .ssfix (forceSpineMeta es sp) l I D v P f s i
+  | .sscase sp l q I D v P m s i => .sscase (forceSpineMeta es sp) l q I D v P m s i
+  | .sout sp => .sout (forceSpineMeta es sp)
+  | .sdown sp => .sdown (forceSpineMeta es sp)
+  | .ssigq sp i j A env B => .ssigq (forceSpineMeta es sp) i j A env B
 partial def force (es : ES) (v : Val) : Val := match v with
   -- (a registered operation's stored arguments may contain solved metavariables:
   -- `Nat.add c ?a` with `?a := a`; resolve them before computing the definition, or its
@@ -1068,11 +1119,24 @@ partial def force (es : ES) (v : Val) : Val := match v with
         | .cons a .nil => force es (vNatOp2Now op nb d (forceMeta es a) (forceMeta es b))
         | _ => forceWhnf es v
       | .nil => forceWhnf es v
+  -- a glued definition applied to a solved metavariable: `HAdd.hAdd ?A ?B ?C ?inst c a`
+  -- where a term was built before unification solved the value argument. Its thunk
+  -- captured the raw metavariable; rebuild the application on the solutions before
+  -- unfolding, or the stuck elimination buries the hole where `force` cannot resolve it.
+  -- Type formers are left alone: their forced value is quoted into metavariable
+  -- solutions (as types), and unfolding them changes that read-back.
+  | .vglued (.hconst n ps ls val ty) sp _ =>
+    match Bool.and (spineHasSolvedMeta es sp) (Bool.not (tyIsTypeFormer ty)) with
+    | .true =>
+      let ls' := instLvls es ls;
+      let v0 : Val := .vglued (.hconst n ps ls' val ty) .snil (memo (fun _ => eval .nil (substIfAny ps ls' val)));
+      forceWhnf es (forceSp v0 (forceSpineMeta es sp))
+    | .false => forceWhnf es v
   | _ => forceWhnf es v
 partial def forceWhnf (es : ES) (v : Val) : Val := match whnf v with
   | .vne (.haxiom n _) sp => match metaId n with
     | .some i => match ES.get es i with
-      | .mk k (.some sol) _ _ => match applyMetaSpine k sol sp with
+      | .mk k (.some sol) _ _ => match applyMetaSpine k sol (forceSpineMeta es sp) with
         | .some v1 => force es v1
         | .none => v
       | _ => v
