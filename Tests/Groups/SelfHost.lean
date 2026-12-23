@@ -5067,6 +5067,25 @@ def selfHostGroup : Group where
         | some out =>
           let es := (out.splitOn "\n").filter (fun l => l.startsWith "error" || (l.contains "errors:"))
           unless es.isEmpty do throw (IO.userError s!"the selfhost rejected Omega: {es}") },
+
+    -- A recursive equation definition whose top structural split has a nested pattern
+    -- and a later hypothesis mentioning the refined parameter (`Word.lt_of_le_lt`'s
+    -- shape): the regenerated parameter columns must come from the refined motive
+    -- telescope, not the unrefined parameter types.
+    { name := "the selfhost checks a recursive nested pattern with a dependent later column", run := fun _ => do
+        let src := "import Prelude\n" ++
+          "def f : (a b c : Nat) → Nat.lt a (Nat.succ b) = .true → Nat.lt b c = .true → Nat.lt a c = .true\n" ++
+          "  | _, .zero, .zero, _, h => absurd h.1\n" ++
+          "  | _, .succ _, .zero, _, h => absurd h.1\n" ++
+          "  | .zero, _, .succ _, _, _ => rfl\n" ++
+          "  | .succ .zero, .zero, .succ _, h, _ => absurd h.1\n" ++
+          "  | .succ (.succ _), .zero, .succ _, h, _ => absurd h.1\n" ++
+          "  | .succ a, .succ b, .succ c, h1, h2 => f a b c h1 h2\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected recursive nested pattern: {es}") },
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
