@@ -3159,7 +3159,7 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
             | .false => Cx.define cx2 "ih✝" .vtt (.vunit (ln 1));
           -- the motive's body as a value (it doesn't use `i` and `y`)
           let MBv := eval (.cons .vtt (.cons .vtt env)) MB;
-          match branches gs mc es cx3 expected cols top ihLvls cls k (.mk L ty tyI .qw) T np tagL pargs nidxE I idx fam modeB modeA MB0 MB MBv MT G b (lenL ctors) 0 ctors with
+          match branches gs mc es cx3 expected cols top ihLvls cls k (.mk L ty tyI .qw) T lps lvs np tagL pargs nidxE I idx fam modeB modeA MB0 MB MBv MT G b (lenL ctors) 0 ctors with
           | .err m => .err m
           | .ok bs es' =>
             let convoyTag : Tm := match tagL with
@@ -3192,7 +3192,8 @@ def payloadFromFields : List Bool → Tms → Tm → Tm
 -- one branch per constructor, in the context of the method's binders (`cx3`, at depth
 -- `d + 3`): `fun rest ih => let fields; (let hyps; let cur✝; fun q =>) …`
 def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val) (cols : List Col)
-    (top : Bool) (ihLvls : List Nat) (cls : List Clause) (k : Nat) (col : Col) (T : String) (np : Nat) (lifted : Bool)
+    (top : Bool) (ihLvls : List Nat) (cls : List Clause) (k : Nat) (col : Col) (T : String)
+    (lps : List String) (lvs : List Lvl) (np : Nat) (lifted : Bool)
     (args : Tms) (nidx : Nat) (I idx fam : Tm) (modeB modeA : Bool) (MB0 MB : Tm) (MBv : Val) (MT : Tm) (G b : Nat) (nc i : Nat) : List Ctor → BE
   | .nil => .ok .tnil es
   | .cons (.mk c fs res qs impl ls) rest =>
@@ -3208,7 +3209,7 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
         | .vpi _ _ _ ihTy _ _ => Cx.bind cx4 "ihs✝" ihTy
         | _ => Cx.bind cx4 "ihs✝" .vtt
       | _ => Cx.bind (Cx.bind cx3 "rest✝" .vtt) "ihs✝" .vtt;
-    let next := fun (es1 : ES) => branches gs mc es1 cx3 expected cols top ihLvls cls k col T np lifted args nidx I idx fam modeB modeA MB0 MB MBv MT G b nc (i + 1) rest;
+    let next := fun (es1 : ES) => branches gs mc es1 cx3 expected cols top ihLvls cls k col T lps lvs np lifted args nidx I idx fam modeB modeA MB0 MB MBv MT G b nc (i + 1) rest;
     -- the motive's body at the method's `i` (level `d`; the motive itself is over the
     -- context before the method's binders, and `j`)
     let MBi := eval (.cons .vtt (.cons (fresh d) (dropEnv (3 + b) (TCtx.env (Cx.c cx3))))) MB;
@@ -3250,11 +3251,17 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                 | .mk L' _ _ _ => tApps fam (tmsAppend (shiftTms (base - L') args) (match nidx with
                   | .zero => .tnil
                   | .succ _ => .tcons (.var (base - 1 - d)) .tnil));
-              -- the constructor's payload rebuilt from the field variables (the raw
-              -- payload variable `rest✝` keeps the projections opaque to a nested split;
-              -- `pair` eta makes the two definitionally equal)
-              let payloadFields := payloadFromFields ls (fieldVarsAt (Cx.lvl cx7) d0 F 0) (sndN F (.var (F + Rc + 1)));
-              let curVal : Tm := .con (.pair (tagTmB lifted nc i) payloadFields);
+              -- the constructor at this tag applied to the field variables (so the
+              -- payload is the constructor's own, including its index proof: rebuilding
+              -- it from `rest✝` leaves the trailing proof payload as an opaque projection
+              -- that does not unify with a concrete constructor value)
+              let ctorKey := String.append (String.append T ".") c;
+              let curVal : Tm := match Globals.valueOf gs ctorKey with
+                | .some (.const nm _ _ v ty) =>
+                  tApps (.const nm lps lvs v ty)
+                    (tmsAppend (shiftTms (base - L) args) (fieldVarsAt base d0 F 0))
+                | _ => .con (.pair (tagTmB lifted nc i)
+                    (payloadFromFields ls (fieldVarsAt base d0 F 0) (sndN F (.var (F + Rc + 1)))));
               let env7 := TCtx.env (Cx.c cx7);
               let curValV : Val := eval env7 curVal;
               let top1 := match top with
