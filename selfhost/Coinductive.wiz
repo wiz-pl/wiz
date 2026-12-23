@@ -53,9 +53,9 @@ def Globals.addInst (gs : Globals) (i : InstInfo) : Globals := match gs with
 -- (default_instance) `attribute [default_instance] f`: mark the instance `f`
 def markDefaultGo (n : String) : List InstInfo → List InstInfo
   | .nil => .nil
-  | .cons (.mk c nm p o _) rest => match strEq nm n with
+  | .cons (.mk c nm p o d) rest => match strEq nm n with
     | .true => .cons (.mk c nm p o .true) rest
-    | .false => .cons (.mk c nm p o .false) (markDefaultGo n rest)
+    | .false => .cons (.mk c nm p o d) (markDefaultGo n rest)
 -- (extension points) `attribute [simp] f`: the lemma set `simp` rewrites with
 def Globals.addSimp (gs : Globals) (n : String) : Globals := match gs with
   | .mk all sc inds ffi cls ins hs p d np o a st t s l sp bt tacs =>

@@ -4966,16 +4966,19 @@ def selfHostGroup : Group where
           let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
           unless es.isEmpty do throw (IO.userError s!"the selfhost rejects: {String.intercalate " | " es}") },
 
-    -- PINNED: a dot constructor as an operator operand (`m * .succ n`) still fails in
-    -- the drain; the control (`let k := m + n; k + n`, an open-input deferral) must stay
-    -- accepted. Green while the gap is open, red when the dot is accepted (then unpin).
-    { name := "PINNED: a dot constructor as an operator operand", run := fun _ => do
-        let dot := "import Prelude\ndef f (m n : Nat) : Nat := m * .succ n\n"
+    -- (default_instance) a dot constructor operand of an operator (`m * .succ n`) waits
+    -- at the operator's open input type and is solved by the default instance; the
+    -- control (`let k := m + n; k + n`, an open-input deferral) must stay accepted.
+    { name := "a dot constructor as an operator operand", run := fun _ => do
+        let dot := "import Prelude\n" ++
+          "def f (m n : Nat) : Nat := m * .succ n\n" ++
+          "def g (m n : Nat) : Nat := .succ m * n\n" ++
+          "def h (m n : Nat) : Nat := m + .succ n\n"
         match ← selfhostOutput dot with
         | none => pure ()
         | some out =>
-          unless (out.splitOn "could not elaborate a constructor argument").length > 1 do
-            throw (IO.userError s!"the dot operand is accepted: unpin it\n{out}")
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the dot operand is rejected: {es}")
         let ctl := "import Prelude\ndef c (m n : Nat) : Nat := let k := m + n; k + n\n"
         match ← selfhostOutput ctl with
         | none => pure ()
