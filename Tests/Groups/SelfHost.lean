@@ -4945,17 +4945,16 @@ def selfHostGroup : Group where
            "deriving instance MyC for T\n", true, false)] },
 
     -- `lib/Int.wiz` after `Repr Int`: it imports `Text` and the instance prints numerals.
-    -- The selfhost must load and check both (the js oracle no longer exercises `#eval`).
-    -- PINNED: `lib/Int.wiz` still fails at `Int.mul` (`m * .succ n`, the dot-operand
-    -- drain bug); the scrutinee fix got it past `Int.subNatNat`. Green while the gap is
-    -- open, red when the selfhost accepts Int (then unpin and assert acceptance).
-    { name := "PINNED: the selfhost cannot yet check lib/Int.wiz", run := fun _ => do
+    -- The selfhost loads and checks both (the js oracle no longer exercises `#eval`):
+    -- numerals through `OfNat`, operator operands at non-`Nat` types, dot operands, and
+    -- `rfl` proofs of computed data equations under nested constructor patterns.
+    { name := "the selfhost checks lib/Int.wiz", run := fun _ => do
         let src := "import Prelude\nimport Int\ndef t : (3 : Int) * 4 = 12 := rfl\n"
         match ← selfhostOutput src with
         | none => pure ()
         | some out =>
-          unless (out.splitOn "module Int has errors").length > 1 do
-            throw (IO.userError s!"the selfhost accepted lib/Int.wiz: unpin and assert acceptance\n{out}") },
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected lib/Int.wiz: {es}") },
 
     { name := "the self-hosted frontend: a match on the result of + or -", run := fun _ => do
         let src := "import Prelude\ndef f (m n : Nat) : Nat := match n - m with\n  | .zero => 0\n  | .succ k => k\n" ++
@@ -5010,6 +5009,37 @@ def selfHostGroup : Group where
     { name := "13u: an import inside `mutual` is an error naming the block", run := fun _ =>
         selfhostCheckFails "import Prelude\nmutual\nimport Prelude\ndef two : Nat := 1 + 1\nend\n"
           "input.wiz:2:1: error: `import` is not allowed inside a `mutual`/`partial` block: imports go at the top level of a file, before every other command\n" },
+
+    -- (HD9, 7f) numerals at a non-`Nat` type elaborate through `OfNat`, a `binop`
+    -- operator's numeral operand takes the type of the other operand (`a + 0`, `0 + a`),
+    -- and `rfl` proves equations that compute to data-carrier Σ types under nested
+    -- constructor patterns.
+    { name := "(HD9/7f) OfNat numerals, binop operands, and nested-pattern rfl", run := fun _ => do
+        let src := "import Prelude\n" ++
+          "inductive I where\n  | ofNat (n : Nat)\n  | negSucc (n : Nat)\n" ++
+          "def I.add : I → I → I\n" ++
+          "  | .ofNat m, .ofNat n => .ofNat (m + n)\n" ++
+          "  | .ofNat m, .negSucc _ => .ofNat m\n" ++
+          "  | .negSucc m, .ofNat n => .ofNat n\n" ++
+          "  | .negSucc m, .negSucc _ => .negSucc (.succ m)\n" ++
+          "instance {ω n : Nat} : OfNat I n := OfNat.mk (.ofNat n)\n" ++
+          "instance : Add I := Add.mk I.add\n" ++
+          "def neg : I → I\n" ++
+          "  | .ofNat .zero => .ofNat 0\n" ++
+          "  | .ofNat (.succ m) => .negSucc m\n" ++
+          "  | .negSucc n => .ofNat (Nat.succ n)\n" ++
+          "def z : I := 0\n" ++
+          "def p (a : I) : I := a + 0\n" ++
+          "def q (a : I) : I := 0 + a\n" ++
+          "def r (a : I) : neg (neg a) = a\n" ++
+          "  | .ofNat .zero => rfl\n" ++
+          "  | .ofNat (.succ m) => rfl\n" ++
+          "  | .negSucc m => rfl\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejects: {es}") },
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
