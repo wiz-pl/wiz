@@ -1796,9 +1796,16 @@ def inferT1Kinds : Std.StrMap InferEntry :=
     ("term.app",
         fun gs es cx s sp => match builtinApp gs cx s with
           | .some (.mk n args) => .some (inferBuiltin gs es cx n args)
-          | .none => match inferHead gs es cx (kid s 0) (spKid sp 0) with
-            | .ok f fty es' m => .some (appArgsNamed gs es' cx (kid s 0) f fty m (kids (kid s 1)) .nil .none .nil (argSpans sp 1))
-            | .err msg => .some (.err msg)),
+          | .none => match Bool.and (isBinopHead gs es cx (kid s 0)) (anyNumOrDot (kids (kid s 1))) with
+            | .true => match newMeta es cx (.vsort (.lnum 1)) with
+              | .mk mt es1 =>
+                let T := eval (TCtx.env (Cx.c cx)) mt;
+                .some (match checkT gs es1 cx s T sp with
+                  | .ok t _ es2 => .ok t (force es2 T) es2
+                  | e => e)
+            | .false => match inferHead gs es cx (kid s 0) (spKid sp 0) with
+              | .ok f fty es' m => .some (appArgsNamed gs es' cx (kid s 0) f fty m (kids (kid s 1)) .nil .none .nil (argSpans sp 1))
+              | .err msg => .some (.err msg)),
     ("term.arrow",
         fun gs es cx s _ => match inferType gs es cx (kid s 0) with
           | .ok a la es1 => match inferType gs es1 (Cx.bind cx "_" (eval (TCtx.env (Cx.c cx)) a)) (kid s 2) with
@@ -2047,10 +2054,64 @@ def depPis (gs : Globals) (es : ES) (cx : Cx) (d : Bool) (q : Q) (xs : List Stri
       | e => e
     | e => e
 -- the arguments of an application, inserting implicit ones by the mask. A `.c`
+-- (7e/7f) a numeric operand (`n`, `-n`, `(n)`) or a constructor operand (`.c …`)
+partial def numLike (stx : Syntax) : Bool :=
+  Bool.or (strEq (kindOf stx) "term.num")
+    (Bool.and (Bool.or (strEq (kindOf stx) "term.paren") (strEq (kindOf stx) "term.neg"))
+      (numLike (kid stx 1)))
+def binArgSyntax (a : Syntax) : Bool := Bool.or (numLike a) (isDotStx a)
+def anyNumOrDot : List Syntax → Bool
+  | .nil => .false
+  | .cons a rest => Bool.or (binArgSyntax a) (anyNumOrDot rest)
+def binopMethodOf (gs : Globals) (n : String) : Bool :=
+  match splitLast n with
+  | .some (.mk C m) => match Globals.class gs C with
+    | .some (.mk methods outs flag) => Bool.and flag (elemStr m methods)
+    | .none => .false
+  | .none => .false
+def isBinopHead (gs : Globals) (es : ES) (cx : Cx) (h : Syntax) : Bool :=
+  let s := unparen h;
+  match strEq (kindOf s) "term.ident" with
+  | .false => .false
+  | .true =>
+    let n := identOf s;
+    match resolveNameV (Cx.sc cx) gs n with
+    | .ok i => match Nat.lt i (Cx.lvl cx) with
+      | .true => .false
+      | .false => Bool.or (binopMethodOf gs (globalNameOf gs (i - Cx.lvl cx))) (binopMethodOf gs n)
+    | _ => .false
+def pickKnownTgt (es : ES) : List Val → Option Val
+  | .nil => .none
+  | .cons v rest => match headMeta es v with
+    | .false => .some v
+    | .true => pickKnownTgt es rest
+def binTarget (es : ES) (fty : Val) (tgts : List Val) : Option Val :=
+  match pickKnownTgt es tgts with
+  | .some v => .some v
+  | .none => match headMeta es fty with
+    | .false => .some fty
+    | .true => match tgts with
+      | .cons v _ => .some v
+      | .nil => .none
+def applyBinTargets (gs : Globals) (es : ES) (cx : Cx) (post : List Post) (T : Val) : ES :=
+  match post with
+  | .nil => es
+  | .cons (.mk a dom mt) rest =>
+    let es1 := match Bool.and (binArgSyntax a) (headMeta es dom) with
+      | .true => match unify es cx dom T with
+        | .some e => e
+        | .none => es
+      | .false => es;
+    applyBinTargets gs es1 cx rest T
+def addTgt (a : Syntax) (dom : Val) (tgts : List Val) : List Val :=
+  match binArgSyntax a with
+  | .true => tgts
+  | .false => .cons dom tgts
+-- the arguments of an application, inserting implicit ones by the mask. A `.c`
 -- argument whose type isn't known yet is postponed: a metavariable stands for it until
 -- the other arguments are done
-def appArgsT (gs : Globals) (es : ES) (cx : Cx) (f : Tm) (fty : Val) (m : List BKind) (args : List Syntax) (post : List Post)
-    (expected : Option Val) (pre : List Tm) (sps : List (Option SpT)) : TE :=
+def appArgsGo (gs : Globals) (es : ES) (cx : Cx) (f : Tm) (fty : Val) (m : List BKind) (args : List Syntax) (post : List Post)
+    (expected : Option Val) (pre : List Tm) (sps : List (Option SpT)) (binop : Bool) (tgts : List Val) : TE :=
   match args with
   | .nil => match insertImplicits gs es cx f fty m with
     | .ok f' fty' es1 =>
@@ -2060,12 +2121,19 @@ def appArgsT (gs : Globals) (es : ES) (cx : Cx) (f : Tm) (fty : Val) (m : List B
           | .some e => e
           | .none => es1
         | .none => es1;
+      -- (7f) a numeral or constructor operand of a binop takes the type of the other
+      -- operands, or else of the result: unify its open domain before the drain checks it
+      let es2b := match binop with
+        | .true => match binTarget es2 fty' tgts with
+          | .some T => applyBinTargets gs es2 cx post T
+          | .none => es2
+        | .false => es2;
       -- a postponed dot constructor may need an instance problem solved first
       -- (`m * .succ n`: the dot sits at `HMul`'s `?B`), and a default instance can fix
       -- the open input (`Match.wiz`'s `resolveOne`). Best effort: keep the old deferral.
-      let es2' := match resolveAll gs es2 100 with
+      let es2' := match resolveAll gs es2b 100 with
         | .ok e => e
-        | _ => es2;
+        | _ => es2b;
       match resolvePosts gs es2' cx post with
       | .some es3 => .ok f' fty' es3
       | .none => .err "could not elaborate a constructor argument"
@@ -2078,9 +2146,9 @@ def appArgsT (gs : Globals) (es : ES) (cx : Cx) (f : Tm) (fty : Val) (m : List B
           let mt := match zonk es (Cx.lvl cx) mt0 with
             | .some z => z
             | .none => mt0;
-          appArgsT gs (ES.pinst es (.mk mt dom cx)) cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) m' args post expected pre' sps
+          appArgsGo gs (ES.pinst es (.mk mt dom cx)) cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) m' args post expected pre' sps binop tgts
         | .nil => match newMeta es cx dom with
-          | .mk mt es' => appArgsT gs (ES.pinst es' (.mk mt dom cx)) cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) m' args post expected .nil sps
+          | .mk mt es' => appArgsGo gs (ES.pinst es' (.mk mt dom cx)) cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) m' args post expected .nil sps binop tgts
       | _ => .err "too many instance arguments"
     | .cons .impl m' => match whnf fty with
       | .vpi _ _ _ dom env cod => match pre with
@@ -2090,9 +2158,9 @@ def appArgsT (gs : Globals) (es : ES) (cx : Cx) (f : Tm) (fty : Val) (m : List B
           let mt := match zonk es (Cx.lvl cx) mt0 with
             | .some z => z
             | .none => mt0;
-          appArgsT gs es cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) m' args post expected pre' sps
+          appArgsGo gs es cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) m' args post expected pre' sps binop tgts
         | .nil => match newImplicit es cx dom with
-          | .mk mt es' => appArgsT gs es' cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) m' args post expected .nil sps
+          | .mk mt es' => appArgsGo gs es' cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) m' args post expected .nil sps binop tgts
       | _ => .err "too many implicit arguments"
     | _ => match whnf (force es fty) with
       | .vpi _ _ _ dom env cod => match pre with
@@ -2100,64 +2168,81 @@ def appArgsT (gs : Globals) (es : ES) (cx : Cx) (f : Tm) (fty : Val) (m : List B
         -- must replace it, so the expected type's metavariables that were solved to the
         -- placeholder see the real term; a postponed argument solves it later)
         | .cons mt pre' =>
-          match Bool.and (postponable a) (Bool.or (isMetaApp es dom) (funDomMeta es a dom)) with
-          | .true => match strEq (kindOf (unparen a)) "term.match" with
-            | .true => match checkT gs es cx a dom (spHead sps) with
+          let binArg := Bool.and binop (Bool.and (binArgSyntax a) (headMeta es dom));
+          match binArg with
+          | .true => appArgsGo gs es cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
+              (.cons (.mk a dom mt) post) expected pre' (spTail sps) binop tgts
+          | .false => match Bool.and (postponable a) (Bool.or (isMetaApp es dom) (funDomMeta es a dom)) with
+            | .true => match strEq (kindOf (unparen a)) "term.match" with
+              | .true => match checkT gs es cx a dom (spHead sps) with
+                | .ok ta _ es1 =>
+                  let ta' := match zonk es1 (Cx.lvl cx) ta with
+                    | .some z => z
+                    | .none => ta;
+                  match unify es1 cx (eval (TCtx.env (Cx.c cx)) mt) (eval (TCtx.env (Cx.c cx)) ta') with
+                  | .some es2 => appArgsGo gs es2 cx (.app f ta') (codAt cx env cod ta') (tailKinds m) rest post expected pre' (spTail sps) binop (addTgt a dom tgts)
+                  | .none => TE.err "could not elaborate a constructor argument"
+                | .err _ => appArgsGo gs es cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
+                    (.cons (.mk a dom mt) post) expected pre' (spTail sps) binop (addTgt a dom tgts)
+              | .false => appArgsGo gs es cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
+                  (.cons (.mk a dom mt) post) expected pre' (spTail sps) binop (addTgt a dom tgts)
+            | .false => match checkT gs es cx a dom (spHead sps) with
               | .ok ta _ es1 =>
                 let ta' := match zonk es1 (Cx.lvl cx) ta with
                   | .some z => z
                   | .none => ta;
                 match unify es1 cx (eval (TCtx.env (Cx.c cx)) mt) (eval (TCtx.env (Cx.c cx)) ta') with
-                | .some es2 => appArgsT gs es2 cx (.app f ta') (codAt cx env cod ta') (tailKinds m) rest post expected pre' (spTail sps)
+                | .some es2 => appArgsGo gs es2 cx (.app f ta') (codAt cx env cod ta') (tailKinds m) rest post expected pre' (spTail sps) binop (addTgt a dom tgts)
                 | .none => TE.err "could not elaborate a constructor argument"
-              | .err _ => appArgsT gs es cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
-                  (.cons (.mk a dom mt) post) expected pre' (spTail sps)
-            | .false => appArgsT gs es cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
-                (.cons (.mk a dom mt) post) expected pre' (spTail sps)
-          | .false => match checkT gs es cx a dom (spHead sps) with
-            | .ok ta _ es1 =>
-              let ta' := match zonk es1 (Cx.lvl cx) ta with
-                | .some z => z
-                | .none => ta;
-              match unify es1 cx (eval (TCtx.env (Cx.c cx)) mt) (eval (TCtx.env (Cx.c cx)) ta') with
-              | .some es2 => appArgsT gs es2 cx (.app f ta') (codAt cx env cod ta') (tailKinds m) rest post expected pre' (spTail sps)
-              | .none => TE.err "could not elaborate a constructor argument"
-            | e => e
-        | .nil => match Bool.and (postponable a) (Bool.or (isMetaApp es dom) (funDomMeta es a dom)) with
-          | .true => match strEq (kindOf (unparen a)) "term.match" with
-            -- a `match` is checked at its position: its type comes from its leaves, so the
-            -- check solves the expected metavariable (`(match k with …) + 1` is
-            -- `HAdd ?α ?β Nat`, which no instance solves). A failed check postpones.
-            | .true => match checkT gs es cx a dom (spHead sps) with
+              | e => e
+        | .nil =>
+          let binArg := Bool.and binop (Bool.and (binArgSyntax a) (headMeta es dom));
+          match binArg with
+          | .true => match newMeta es cx dom with
+            | .mk mt es1 => appArgsGo gs es1 cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
+                (.cons (.mk a dom mt) post) expected pre (spTail sps) binop tgts
+          | .false => match Bool.and (postponable a) (Bool.or (isMetaApp es dom) (funDomMeta es a dom)) with
+            | .true => match strEq (kindOf (unparen a)) "term.match" with
+              -- a `match` is checked at its position: its type comes from its leaves, so the
+              -- check solves the expected metavariable (`(match k with …) + 1` is
+              -- `HAdd ?α ?β Nat`, which no instance solves). A failed check postpones.
+              | .true => match checkT gs es cx a dom (spHead sps) with
+                | .ok ta _ es1 =>
+                  let ta' := match zonk es1 (Cx.lvl cx) ta with
+                    | .some z => z
+                    | .none => ta;
+                  appArgsGo gs es1 cx (.app f ta') (codAt cx env cod ta') (tailKinds m) rest post expected pre (spTail sps) binop (addTgt a dom tgts)
+                | .err _ => match newMeta es cx dom with
+                  | .mk mt es1 => appArgsGo gs es1 cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
+                      (.cons (.mk a dom mt) post) expected pre (spTail sps) binop (addTgt a dom tgts)
+              | .false => match newMeta es cx dom with
+                | .mk mt es1 => appArgsGo gs es1 cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
+                    (.cons (.mk a dom mt) post) expected pre (spTail sps) binop (addTgt a dom tgts)
+            | .false => match checkT gs es cx a dom (spHead sps) with
               | .ok ta _ es1 =>
                 let ta' := match zonk es1 (Cx.lvl cx) ta with
                   | .some z => z
                   | .none => ta;
-                appArgsT gs es1 cx (.app f ta') (codAt cx env cod ta') (tailKinds m) rest post expected pre (spTail sps)
-              | .err _ => match newMeta es cx dom with
-                | .mk mt es1 => appArgsT gs es1 cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
-                    (.cons (.mk a dom mt) post) expected pre (spTail sps)
-            | .false => match newMeta es cx dom with
-              | .mk mt es1 => appArgsT gs es1 cx (.app f mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) (tailKinds m) rest
-                  (.cons (.mk a dom mt) post) expected pre (spTail sps)
-          | .false => match checkT gs es cx a dom (spHead sps) with
-            | .ok ta _ es1 =>
-              let ta' := match zonk es1 (Cx.lvl cx) ta with
-                | .some z => z
-                | .none => ta;
-              appArgsT gs es1 cx (.app f ta') (codAt cx env cod ta') (tailKinds m) rest post expected pre (spTail sps)
-            | e => e
+                appArgsGo gs es1 cx (.app f ta') (codAt cx env cod ta') (tailKinds m) rest post expected pre (spTail sps) binop (addTgt a dom tgts)
+              | e => e
       | ty => .err (String.append "not a function: its type is " (show .nil (Cx.lvl cx) (quote (Cx.lvl cx) ty)))
+def appArgsT (gs : Globals) (es : ES) (cx : Cx) (f : Tm) (fty : Val) (m : List BKind) (args : List Syntax) (post : List Post)
+    (expected : Option Val) (pre : List Tm) (sps : List (Option SpT)) : TE :=
+  appArgsGo gs es cx f fty m args post expected pre sps .false .nil
+def appArgsTB (gs : Globals) (es : ES) (cx : Cx) (f : Tm) (fty : Val) (m : List BKind) (args : List Syntax) (post : List Post)
+    (expected : Option Val) (pre : List Tm) (sps : List (Option SpT)) (binop : Bool) : TE :=
+  appArgsGo gs es cx f fty m args post expected pre sps binop .nil
 -- the arguments of an application; with named ones, rewritten to positional first
 def appArgsNamed (gs : Globals) (es : ES) (cx : Cx) (h : Syntax) (f : Tm) (fty : Val) (m : List BKind)
     (args : List Syntax) (post : List Post) (expected : Option Val) (pre : List Tm) (sps : List (Option SpT)) : TE :=
+  let binop := isBinopHead gs es cx h;
   match hasNamedArgs args with
-  | .false => appArgsT gs es cx f fty m args post expected pre sps
+  | .false => appArgsTB gs es cx f fty m args post expected pre sps binop
   | .true => match splitNArgs args .nil .nil with
     | .err msg => .err msg
     | .ok named pos => match convNArgs (headParamNames gs cx h) m named pos (strEq (kindOf h) "term.explicit") .nil with
       | .err msg => .err msg
-      | .ok args' => appArgsT gs es cx f fty .nil args' post expected .nil .nil
+      | .ok args' => appArgsTB gs es cx f fty .nil args' post expected .nil .nil binop
 -- (stage 21j) An application of a constructor with implicit parameters, checked
 -- against `ty`: the expected type first (`checkApp` in the Lean elaborator). `preArgs`
 -- makes the implicit arguments' metavariables and a placeholder for each explicit
@@ -2171,6 +2256,7 @@ def anyPostponable : List Syntax → Bool
   | .cons a rest => Bool.or (postponable a) (anyPostponable rest)
 def appExpected (gs : Globals) (es : ES) (cx : Cx) (h : Syntax) (f : Tm) (fty : Val) (m : List BKind) (args : List Syntax) (ty : Val)
     (sps : List (Option SpT)) : TE :=
+  let binop := isBinopHead gs es cx h;
   -- (A9) named arguments are rewritten first; the constructor-parameter optimization
   -- below takes positional arguments only
   match hasNamedArgs args with
@@ -2180,25 +2266,25 @@ def appExpected (gs : Globals) (es : ES) (cx : Cx) (h : Syntax) (f : Tm) (fty : 
   -- solves them first from its own fresh type — A17's `And.intro rfl rfl`/`Or.inr rfl`,
   -- where the props are the expected's computed `True`s. The host's `checkApp` does the
   -- expected-first pass for every such head; `preArgs` is its constructor-parameter part.)
-  | .false => match Bool.or (headImplicit m) (anyPostponable args) with
-    | .false => appArgsT gs es cx f fty m args .nil (.some ty) .nil sps
+  | .false => match Bool.or (Bool.or (headImplicit m) (anyPostponable args)) (Bool.and binop (anyNumOrDot args)) with
+    | .false => appArgsTB gs es cx f fty m args .nil (.some ty) .nil sps binop
     | .true => match preArgs es cx fty m args with
       | .some (.mk ims rty es1) => match unify es1 cx rty ty with
         -- (the expected-first pass is an optimization/approximation: if the arguments
         -- cannot be elaborated with its placeholders — A17's `Eq.trans`/`Eq.congrArg`
         -- chain — retry the ordinary path from the original state, which is what ran
         -- before the pass was extended to every implicit head)
-        | .some es2 => match appArgsT gs es2 cx f fty m args .nil (.some ty) ims sps with
+        | .some es2 => match appArgsTB gs es2 cx f fty m args .nil (.some ty) ims sps binop with
           -- (the expected-first pass is speculative: its placeholder terms can unify the
           -- expected type's own metavariables, e.g. a `trans`'s endpoint metas, before the
           -- arguments are elaborated. If the inferred result then does not unify with the
           -- expected type, discard the pass and elaborate from the original state.)
           | .ok t ty' es3 => match unify es3 cx ty' ty with
             | .some es4 => .ok t ty' es4
-            | .none => appArgsT gs es cx f fty m args .nil (.some ty) .nil sps
-          | .err _ => appArgsT gs es cx f fty m args .nil (.some ty) .nil sps
-        | .none => appArgsT gs es cx f fty m args .nil (.some ty) .nil sps
-      | .none => appArgsT gs es cx f fty m args .nil (.some ty) .nil sps
+            | .none => appArgsTB gs es cx f fty m args .nil (.some ty) .nil sps binop
+          | .err _ => appArgsTB gs es cx f fty m args .nil (.some ty) .nil sps binop
+        | .none => appArgsTB gs es cx f fty m args .nil (.some ty) .nil sps binop
+      | .none => appArgsTB gs es cx f fty m args .nil (.some ty) .nil sps binop
 -- (#422) a postponed argument's metavariable `mt` and its elaborated term `t`: the
 -- metavariable, still unsolved, takes `t` as it is (`solveTm`); else the two are unified as
 -- values. (Evaluating `t` would run a `match` on a closed scrutinee while compiling.)
@@ -3089,6 +3175,10 @@ def otherMember (idx res : Tm) : Bool := match idx with
     | .tag _ j => Bool.not (Nat.beq i j)
     | _ => .false
   | _ => .false
+def payloadFromFields : List Bool → List Tm → Tm → Tm
+  | .nil, _, tail => tail
+  | .cons b bs, .cons f fs, tail => .pair (upIfT b f) (payloadFromFields bs fs tail)
+  | _, .nil, tail => tail
 -- one branch per constructor, in the context of the method's binders (`cx3`, at depth
 -- `d + 3`): `fun rest ih => let fields; (let hyps; let cur✝; fun q =>) …`
 def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val) (cols : List Col)
@@ -3150,7 +3240,11 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                 | .mk L' _ _ _ => tApps fam (tmsAppend (shiftTms (base - L') args) (match nidx with
                   | .zero => .tnil
                   | .succ _ => .tcons (.var (base - 1 - d)) .tnil));
-              let curVal : Tm := .con (.pair (tagTmB lifted nc i) (.var (F + Rc + 1)));
+              -- the constructor's payload rebuilt from the field variables (the raw
+              -- payload variable `rest✝` keeps the projections opaque to a nested split;
+              -- `pair` eta makes the two definitionally equal)
+              let payloadFields := payloadFromFields ls (fieldVarsAt (Cx.lvl cx7) d0 F 0) (sndN F (.var (F + Rc + 1)));
+              let curVal : Tm := .con (.pair (tagTmB lifted nc i) payloadFields);
               let env7 := TCtx.env (Cx.c cx7);
               let curValV : Val := eval env7 curVal;
               let top1 := match top with
