@@ -1895,21 +1895,23 @@ def unifyEqPre (es : ES) (cx : Cx) (a b : Val) : EqPre :=
   match isEqVal a with
   | .true => match isEqVal b with
     | .true => .skip
-    | .false => match recomputeEq es a with
-      | .some a2 => .done (unify es cx a2 b)
-      | .none => match recomputeEq es b with
-        | .some b2 => .done (unify es cx a b2)
-        | .none => match tryEqSides es cx a b with
-          | .some es1 => .done (.some es1)
+    -- (try the original sides of a computed data/Σ equation first: unifying two computed
+    -- Σ values can fail on their internal proof/cast closures even when the sides agree)
+    | .false => match tryEqSides es cx a b with
+      | .some es1 => .done (.some es1)
+      | .none => match recomputeEq es a with
+        | .some a2 => .done (unify es cx a2 b)
+        | .none => match recomputeEq es b with
+          | .some b2 => .done (unify es cx a b2)
           | .none => .skip
   | .false => match isEqVal b with
     | .false => .skip
-    | .true => match recomputeEq es a with
-      | .some a2 => .done (unify es cx a2 b)
-      | .none => match recomputeEq es b with
-        | .some b2 => .done (unify es cx a b2)
-        | .none => match tryEqSides es cx b a with
-          | .some es1 => .done (.some es1)
+    | .true => match tryEqSides es cx b a with
+      | .some es1 => .done (.some es1)
+      | .none => match recomputeEq es a with
+        | .some a2 => .done (unify es cx a2 b)
+        | .none => match recomputeEq es b with
+          | .some b2 => .done (unify es cx a b2)
           | .none => .skip
 -- two stuck heads, their components unified (`unifyHead` in `Elab/Unify.lean`): an
 -- equation's sides and type, a type equation's, a cast's. `convHead`'s comparison is the
