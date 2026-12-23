@@ -2674,7 +2674,9 @@ def checkT0 (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) (sp0 : Op
     | .none => match ifMatch s with
     | .some s' => checkT gs es cx s' ty .none
     | .none => match strEq k "term.match" with
-    | .true => termMatch gs es cx s (force es ty)
+    -- (keep the expected type unforced: a branch's `Monad.bind`/expected-first pass
+    -- matches its result type against the definition as written, e.g. `TacticM Unit`)
+    | .true => termMatch gs es cx s ty
     | .false => match strEq k "term.hole" with
     | .true => match newMeta es cx ty with
       | .mk mt es' => .ok mt ty es'
