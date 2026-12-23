@@ -63,6 +63,10 @@ partial def instPis (v : Val) : List Val → Val
   | .cons a rest => match whnf v with
     | .vpi _ _ _ _ e c => instPis (eval (.cons a e) c) rest
     | _ => v
+-- (the result of building an `rfl` proof; an inductive cannot live inside a `mutual`)
+inductive RflR where
+  | ok (t : Tm) (es : ES)
+  | no
 mutual
 -- ------------------------------------------------------------------------------------
 -- (A13) The tactic interpreter. Each request either updates the goal state or reports a
@@ -1289,9 +1293,6 @@ def rflNotEq (cx : Cx) (d : Nat) (v : Val) : TE :=
 -- the proof `rfl` builds against a type that already computed: an equation is `refl`;
 -- `True` is `()`; a computed Σ (an equation at a product or data type) is a pair of the
 -- component proofs; a Π is a lambda over the assumption (the host's `rflProof`).
-inductive RflR where
-  | ok (t : Tm) (es : ES)
-  | no
 partial def rflProof (gs : Globals) (es : ES) (cx : Cx) (ty : Val) : RflR :=
   let d := Cx.lvl cx;
   match whnf (force es ty) with
