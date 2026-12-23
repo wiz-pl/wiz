@@ -3379,7 +3379,7 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
               | .mk cxE rem =>
                 let genR : GenC := match top with
                   | .true => match genBind es cxE rem (dropL (p + 1) params) with
-                    | .mk cx9 expected' => GenC.mk cx9 expected' (regen p n (base + 1 + eB + eB) pts pts cols')
+                    | .mk cx9 expected' tys' => GenC.mk cx9 expected' (regen p n (base + 1 + eB + eB) tys' cols')
                   | .false => match revertCols with
                     | .true => match genCols cxE rem (dropL (k + 1) cols) with
                       | .mk cx9 expected' newLater =>
