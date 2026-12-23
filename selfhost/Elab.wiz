@@ -1299,12 +1299,17 @@ def rflNotEq (cx : Cx) (d : Nat) (v : Val) : TE :=
 partial def rflProof (gs : Globals) (es : ES) (cx : Cx) (ty : Val) : RflR :=
   let d := Cx.lvl cx;
   match whnf (force es ty) with
-  | .vne (.heq A a b) .snil =>
+  | .vne (.heq A0 a0 b0) .snil =>
+    let A := force es A0;
+    let a := force es a0;
+    let b := force es b0;
     let es1 := match unify es cx a b with
       | .some e => e
       | .none => es;
     .ok (.eqRefl (quote d A) (quote d a)) es1
-  | .vne (.heqTy X Y) .snil =>
+  | .vne (.heqTy X0 Y0) .snil =>
+    let X := force es X0;
+    let Y := force es Y0;
     let es1 := match unify es cx X Y with
       | .some e => e
       | .none => es;
@@ -1374,7 +1379,9 @@ def checkRfl (gs : Globals) (es : ES) (cx : Cx) (ty : Val) : TE :=
 def inferCast (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT) : TE :=
   match inferT gs es cx (kid s 1) (spKid sp 1) with
   | .ok e ety es1 => match whnf (force es1 ety) with
-    | .vne (.heqTy X Y) .snil =>
+    | .vne (.heqTy X0 Y0) .snil =>
+      let X := force es1 X0;
+      let Y := force es1 Y0;
       let d := Cx.lvl cx;
       match checkT gs es1 cx (kid s 2) X (spKid sp 2) with
       | .ok t _ es2 => .ok (.coe (quote d X) (quote d Y) e t) Y es2
@@ -1389,7 +1396,10 @@ def inferCast (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT) 
 def inferTransp (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT) : TE :=
   match inferT gs es cx (kid s 3) (spKid sp 3) with
   | .ok e ety es1 => match whnf (force es1 ety) with
-    | .vne (.heq A a b) .snil =>
+    | .vne (.heq A0 a0 b0) .snil =>
+      let A := force es1 A0;
+      let a := force es1 a0;
+      let b := force es1 b0;
       let d := Cx.lvl cx;
       let i : Lvl := match sortOf (Cx.c cx) A with
         | .some l => l
