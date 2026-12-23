@@ -1087,6 +1087,64 @@ partial def forceWhnf (es : ES) (v : Val) : Val := match whnf v with
   | .vsigma q i j fst env snd => .vsigma q (instLvl es i) (instLvl es j) fst env snd
   | _ => v
 end
+def valHasSolvedMeta (es : ES) (v : Val) : Bool := match v with
+  | .vne (.haxiom n _) _ => match metaId n with
+    | .some i => match ES.get es i with
+      | .mk _ (.some _) _ _ => .true
+      | _ => .false
+    | .none => .false
+  | _ => .false
+partial def spineHasSolvedMeta (es : ES) : Spine → Bool
+  | .snil => .false
+  | .sapp sp a => Bool.or (spineHasSolvedMeta es sp) (valHasSolvedMeta es a)
+  | .sfst sp => spineHasSolvedMeta es sp
+  | .ssnd sp => spineHasSolvedMeta es sp
+  | .secase sp _ _ _ => spineHasSolvedMeta es sp
+  | .ssplit sp _ _ _ _ => spineHasSolvedMeta es sp
+  | .sabsurd sp _ => spineHasSolvedMeta es sp
+  | .sdelim sp _ _ _ _ _ _ => spineHasSolvedMeta es sp
+  | .sind sp _ _ _ _ _ _ _ => spineHasSolvedMeta es sp
+  | .ssfix sp _ _ _ _ _ _ _ _ => spineHasSolvedMeta es sp
+  | .sscase sp _ _ _ _ _ _ _ _ _ => spineHasSolvedMeta es sp
+  | .sout sp => spineHasSolvedMeta es sp
+  | .sdown sp => spineHasSolvedMeta es sp
+  | .ssigq sp _ _ _ _ _ => spineHasSolvedMeta es sp
+def forceSpineMeta (es : ES) : Spine → Spine
+  | .snil => .snil
+  | .sapp sp a => .sapp (forceSpineMeta es sp) (forceMeta es a)
+  | .sfst sp => .sfst (forceSpineMeta es sp)
+  | .ssnd sp => .ssnd (forceSpineMeta es sp)
+  | .secase sp env m bs => .secase (forceSpineMeta es sp) env m bs
+  | .ssplit sp env q m b => .ssplit (forceSpineMeta es sp) env q m b
+  | .sabsurd sp m => .sabsurd (forceSpineMeta es sp) m
+  | .sdelim sp v P a b c d => .sdelim (forceSpineMeta es sp) v P a b c d
+  | .sind sp l I D v P m i => .sind (forceSpineMeta es sp) l I D v P m i
+  | .ssfix sp l I D v P f s i => .ssfix (forceSpineMeta es sp) l I D v P f s i
+  | .sscase sp l q I D v P m s i => .sscase (forceSpineMeta es sp) l q I D v P m s i
+  | .sout sp => .sout (forceSpineMeta es sp)
+  | .sdown sp => .sdown (forceSpineMeta es sp)
+  | .ssigq sp i j A env B => .ssigq (forceSpineMeta es sp) i j A env B
+-- the view used when comparing two rigid values: resolve solved metavariables in glued
+-- arguments and unfold the glued heads, without changing the values `solve` reads back
+partial def forceRigid (es : ES) (v : Val) : Val := match forceMeta es v with
+  | .vnatglue op nb d args _ =>
+    match Nat.beq (natOpArity op) 1 with
+    | .true => match args with
+      | .cons a .nil => forceRigid es (vNatOp1 .true op nb d (forceMeta es a))
+      | _ => force es v
+    | .false => match args with
+      | .cons b rest => match rest with
+        | .cons a .nil => forceRigid es (vNatOp2Now op nb d (forceMeta es a) (forceMeta es b))
+        | _ => force es v
+      | .nil => force es v
+  | .vglued (.hconst n ps ls val ty) sp _ =>
+    match spineHasSolvedMeta es sp with
+    | .true =>
+      let v0 : Val := .vglued (.hconst n ps ls val ty) .snil (memo (fun _ => eval .nil (substIfAny ps ls val)));
+      forceRigid es (whnf (forceSp v0 (forceSpineMeta es sp)))
+    | .false => whnf v
+  | .vglued _ _ _ => whnf v
+  | w => force es w
 -- an unsolved metavariable applied to its context: its number and depth
 inductive MetaApp where
   | mk (i k : Nat)
@@ -1983,7 +2041,7 @@ def unifyCore (es : ES) (cx : Cx) (a b a' b' : Val) : Option ES :=
         | .some es1 => .some es1
         | .none => match approximateOld es cx i k sp b with
           | .some es1 => .some es1
-          | .none => unifyW es cx a' b'
+          | .none => unifyW es cx (forceRigid es a') (forceRigid es b')
   | .none => match flexOf es b' with
     | .flex j k2 sp2 => match Nat.beq k2 (List.length sp2) with
       | .true => solve es cx j k2 sp2 a'
@@ -1991,8 +2049,8 @@ def unifyCore (es : ES) (cx : Cx) (a b a' b' : Val) : Option ES :=
         | .some es1 => .some es1
         | .none => match approximateOld es cx j k2 sp2 a with
           | .some es1 => .some es1
-          | .none => unifyW es cx a' b'
-    | .none => unifyW es cx a' b'
+          | .none => unifyW es cx (forceRigid es a') (forceRigid es b')
+    | .none => unifyW es cx (forceRigid es a') (forceRigid es b')
 -- a description's continuation is a λ: compare the bodies with the bound variable at
 -- `dom` (the field's type). `unify` has no λ case because this port's context needs a
 -- binder *type*, and only the caller knows it; `convTy` has no λ arm either, so without
