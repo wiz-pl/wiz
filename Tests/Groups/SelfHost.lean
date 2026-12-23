@@ -4894,8 +4894,24 @@ def selfHostGroup : Group where
     -- equations form must run `finishElab` before the type's `zonk` (the clauses start
     -- from an empty `ES`).
     { name := "A17: an instance problem in the equations form's result type (HAdd) is solved before the clauses", run := fun _ =>
-        selfhostAgrees "" [
-          ("def hAddEq : (n : Nat) → n + 0 = n + 0\n  | .zero => rfl\n  | .succ n => rfl\n", true)] },
+        selfhostAgrees "import Logic\n" [
+          ("def hAddEq : (n : Nat) → n + 0 = n + 0\n  | .zero => rfl\n  | .succ n => rfl\n", true),
+          -- solved metavariables in an applied lambda's spine and in a glued definition's
+          -- spine are resolved before substitution/unfolding (`Nat.succ m * Nat.succ n`
+          -- computes to a constructor payload equation; explicit `_` placeholders)
+          ("axiom hPc : (m n : Nat) → m * Nat.succ n = m + m * n\n" ++
+           "axiom hAl : (a b c : Nat) → a + (b + c) = b + (a + c)\n" ++
+           "def hMulSucc (m n : Nat) : Nat.succ m * Nat.succ n = Nat.succ m + Nat.succ m * n :=\n" ++
+           "  Logic.Eq.congrArg Nat.succ\n" ++
+           "    (Logic.Eq.trans (Logic.Eq.congrArg (fun x => n + x) (hPc m n)) (hAl n m (m * n)))\n", true),
+          ("axiom hPc : (m n : Nat) → m * Nat.succ n = m + m * n\n" ++
+           "def hMulExplicit (m n : Nat) : Nat.add n (m * Nat.succ n) = Nat.add n (m + m * n) :=\n" ++
+           "  @Logic.Eq.congrArg Nat Nat (fun x => n + x) _ _ (hPc m n)\n", true),
+          -- an untyped lambda in head position of an application gets a fresh type
+          -- metavariable (`(fun y => y) (c + x)`), as the host's `inferFun` does
+          ("def hBeta (c x : Nat) : Nat := (fun y => y) (c + x)\n", true),
+          ("def hNestedBeta (a b c : Nat) (e : a = b) : c + a = c + b :=\n" ++
+           "  Logic.Eq.congrArg (fun x => (fun y => y) (c + x)) e\n", true)] },
 
     -- (trace.elab) the selfhost prints the tactic's message and an elaboration trace, the
     -- same way the host does; the trace buffer rides the ES into the command's output
