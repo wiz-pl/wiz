@@ -3110,11 +3110,14 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
             | .true => .up (.var t)
             | .false => .var t));
           let laterCols := dropL (k + 1) cols;
-          -- a closed index (a tag, say): the motive also takes `e :0 i = idx`, so that the
-          -- constructors whose index differs can be ruled out
-          let modeB := Bool.and (Bool.not modeA) (Bool.and (Nat.beq nidxE 1) (match lowerTm L 0 idx with
-            | .some _ => .true
-            | .none => .false));
+          -- an index that is not a bare variable (`Nat.succ n`, a closed tag, say): the
+          -- motive also takes `e :0 i = idx`, so constructors whose index differs can be
+          -- ruled out, even when the index has free variables (e.g. `Vec.head`'s
+          -- `Vec A (Nat.succ n)`). A bare-variable index that is a matched column keeps
+          -- the ordinary path (its constructor index unification handles it).
+          let modeB := Bool.and (Bool.not modeA) (Bool.and (Nat.beq nidxE 1) (match idx with
+            | .var _ => .false
+            | _ => .true));
           -- nested (non-structural) splits revert the columns after the split one into
           -- the motive too: their types may depend on the scrutinee (`Nat.beq_eq`'s
           -- hypothesis `h : Nat.beq 0 n = true`), and a branch re-binds them refined.
