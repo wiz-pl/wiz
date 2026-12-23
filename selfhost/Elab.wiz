@@ -2867,6 +2867,15 @@ def anonCtorErr (T : String) (info : IndInfo) : Option String := match info with
 def anonErrIf (anon : Bool) (T : String) (info : IndInfo) : Option String := match anon with
   | .true => anonCtorErr T info
   | .false => .none
+-- does a later column's type mention the split column (so a nested split must
+-- re-bind it with its refined type)? Independent columns keep their levels, and their
+-- induction-hypothesis binding (`ihLvls`) stays valid.
+def laterDependsOn (d L : Nat) (later : List Col) : Bool :=
+  match later with
+  | .nil => .false
+  | .cons (.mk l ty _ _) rest => match Nat.lt L l with
+    | .true => Bool.or (tmContains (.var (d - 1 - L)) (shiftTm (d - l) 0 ty)) (laterDependsOn d L rest)
+    | .false => laterDependsOn d L rest
 -- (13q) split column `k`: by a literal test (`litTest`), or by constructors
 def splitCol (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Val) (cols : List Col)
     (top : Bool) (ihLvls : List Nat) (cls : List Clause) (k : Nat) : CE :=
@@ -3050,7 +3059,8 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
           -- hypothesis `h : Nat.beq 0 n = true`), and a branch re-binds them refined.
           let laterLvls := colLevels laterCols;
           let revertCols := Bool.and (Bool.not top)
-            (Bool.and (Bool.not modeA) (Bool.and (Bool.not modeB) (Nat.lt 0 (lenL laterCols))));
+            (Bool.and (Bool.not modeA) (Bool.and (Bool.not modeB)
+              (Bool.and (Nat.lt 0 (lenL laterCols)) (laterDependsOn d L laterCols))));
           -- the motive's body (at depth `d + 2`): `R`, or at the structural split
           -- `(q : …) → R` over the parameters after the structural one
           let G := match top with
