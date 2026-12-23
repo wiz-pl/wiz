@@ -5040,6 +5040,23 @@ def selfHostGroup : Group where
         | some out =>
           let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
           unless es.isEmpty do throw (IO.userError s!"the selfhost rejects: {es}") },
+
+    -- `lib/Ring.wiz`..`lib/Rat.wiz`/`lib/RingTactic.wiz`: the ring reifiers and
+    -- `nat_ring!`/`int_ring!`/`q_ring!` macros expand and check under the self-hosted
+    -- frontend, including dependent nested patterns, lambda binder types and the
+    -- integer order.
+    { name := "the selfhost checks lib/Ring.wiz through lib/RingTactic.wiz", run := fun _ => do
+        let src := "import RingTactic\n" ++
+          "def natEx (a b : Nat) : a + b = b + a := nat_ring! a + b = b + a\n" ++
+          "def intEx (a b : Int) : a * (b + 1) = a * b + a := int_ring! a * (b + 1) = a * b + a\n" ++
+          "def qEx (p q : Rat.Q) : (p + q) * (p + q) ≈ p * p + 2 * p * q + q * q :=\n" ++
+          "  q_ring! (p + q) * (p + q) ≈ p * p + 2 * p * q + q * q\n" ++
+          "def ordEx (a b : Int) (h : a ≤ b) : a + 1 ≤ b + 1 := IntOrder.Int.add_le_add_right 1 a b h\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected Ring/IntRing/IntOrder/Rat/RingTactic: {es}") },
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and

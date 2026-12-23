@@ -37,7 +37,7 @@ denominator, not reduced. Compare rationals with `≈` (`Rat.Q.Eq`), not `=`: `1
 structure Rat.Q where
   num : Int
   den : Int
-  pos : IntOrder.Int.Lt 0 den
+  pos : IntOrder.Int.Lt (Int.ofNat Nat.zero) den
 
 /-- `p ≈ q`: the fractions are equal, `p.num · q.den = q.num · p.den`. -/
 def Rat.Q.Eq (p q : Rat.Q) : Prop := p.num * q.den = q.num * p.den
@@ -493,7 +493,7 @@ def Rat.Q.mul_inv (p : Rat.Q) (h : ¬ (p.num = 0)) : p * Rat.Q.inv p ≈ 1 := Ra
 def Rat.Q.inv_mul (p : Rat.Q) (h : ¬ (p.num = 0)) : Rat.Q.inv p * p ≈ 1 := Rat.Q.trans (Rat.Q.mul_comm (Rat.Q.inv p) p) (Rat.Q.mul_inv p h)
 /-- A positive rational has a non-zero numerator. -/
 def Rat.Q.num_ne_zero_of_pos (p : Rat.Q) (h : 0 < p) (e : p.num = 0) : False :=
-  IntOrder.Int.Lt.irrefl 0 (IntOrder.Int.Lt.congr (refl 0) e (Rat.Q.pos_of_lt h))
+  IntOrder.Int.Lt.irrefl 0 (IntOrder.Int.Lt.congr (refl (0 : Int)) e (Rat.Q.pos_of_lt h))
 /-- The inverse of a positive fraction is positive. -/
 def Rat.Q.invAux_pos (d : Int) (hd : IntOrder.Int.Lt 0 d) : (a : Int) → IntOrder.Int.Lt 0 a → Rat.Q.Pos (Rat.Q.invAux d hd a)
   | .ofNat .zero, h => absurd (IntOrder.Int.Lt.irrefl 0 h)
@@ -516,7 +516,7 @@ def Rat.Q.ceil (p : Rat.Q) : Nat := Nat.succ (Int.natAbs p.num)
 /-- `Rat.Q.ceil p` is `|p.num| + 1`. -/
 def Rat.Q.ceil_num (p : Rat.Q) : Int.ofNat (Rat.Q.ceil p) = Int.abs p.num + 1 :=
   @Logic.Eq.trans Int (Int.ofNat (Rat.Q.ceil p)) (Int.ofNat (Int.natAbs p.num) + 1) (Int.abs p.num + 1)
-    (IntRing.Int.ofNat_succ (Int.natAbs p.num)) (Logic.Eq.congrArg (fun z => z + 1) (Int.ofNat_natAbs p.num))
+    (IntRing.Int.ofNat_succ (Int.natAbs p.num)) (Logic.Eq.congrArg (fun (z : Int) => z + 1) (Int.ofNat_natAbs p.num))
 /-- The archimedean property: `p < Rat.Q.ceil p`. -/
 def Rat.Q.lt_ceil (p : Rat.Q) : p < Rat.Q.ofNat (Rat.Q.ceil p) :=
   -- a·1 ≤ |a| ≤ |a|·b < |a|·b + b = (|a| + 1)·b

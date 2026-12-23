@@ -247,5 +247,5 @@ def RingTactic.Tactic.ring : Tactic := fun _ => do
         RingTactic.RingT.close g "Int" eq.2.1 eq.2.2;
         TacticM.replaceMainGoal .nil
       else TacticM.fail "ring: the goal is an equation, but not at Nat or Int (at Rat.Q, state it with ≈)"
-    | .none => TacticM.fail "ring: the goal is not an equation `lhs = rhs` (at Nat or Int) or `lhs ≈ rhs` (at Rat.Q)"
+    | .none => (TacticM.fail "ring: the goal is not an equation `lhs = rhs` (at Nat or Int) or `lhs ≈ rhs` (at Rat.Q)" : TacticM Unit)
 attribute [tactic tactic.ring] RingTactic.Tactic.ring
