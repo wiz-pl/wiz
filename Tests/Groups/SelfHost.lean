@@ -5098,6 +5098,22 @@ def selfHostGroup : Group where
         | some out =>
           let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
           unless es.isEmpty do throw (IO.userError s!"the selfhost rejected Word: {es}") },
+
+    -- An indexed match whose expected index is an open compound (`V A (Nat.succ n)`):
+    -- the `nil` constructor's index `0` differs from `Nat.succ n` and is ruled out by the
+    -- index-equality motive.
+    { name := "the selfhost rules out an impossible constructor by an open index", run := fun _ => do
+        let src := "import Prelude\n" ++
+          "inductive V (A : Type) : Nat → Type where\n" ++
+          "  | nil : V A 0\n" ++
+          "  | cons {0 n : Nat} (x : A) (xs : V A n) : V A (Nat.succ n)\n" ++
+          "def head {A : Type} {0 n : Nat} : V A (Nat.succ n) → A\n" ++
+          "  | .cons x _ => x\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected open-index match: {es}") },
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
