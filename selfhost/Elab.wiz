@@ -1097,7 +1097,7 @@ def ofNatLit (gs : Globals) (es : ES) (cx : Cx) (n : Nat) (A : Val) : Option TE 
       | .vpi q i j dom env cod =>
         let d := Cx.lvl cx;
         let qA := quote d A;
-        let t1 := .app tm qA;
+        let t1 : Tm := .app tm qA;
         let ty1 := eval (.cons A env) cod;
         match whnf (force es1 ty1) with
         | .vpi q2 i2 j2 domN envN codN =>
@@ -1105,14 +1105,14 @@ def ofNatLit (gs : Globals) (es : ES) (cx : Cx) (n : Nat) (A : Val) : Option TE 
           | .err _ => .none
           | .ok tn _ es2 =>
             let vn := eval (TCtx.env (Cx.c cx)) tn;
-            let t2 := .app t1 tn;
+            let t2 : Tm := .app t1 tn;
             let ty2 := eval (.cons vn envN) codN;
             match whnf (force es2 ty2) with
             | .vpi q3 i3 j3 domI envI codI =>
               match newMeta es2 cx domI with
               | .mk mt es3 =>
                 let es4 := ES.pinst es3 (.mk mt domI cx);
-                let t3 := .app t2 mt;
+                let t3 : Tm := .app t2 mt;
                 .some (.ok t3 A es4)
             | _ => .none
         | _ => .none
