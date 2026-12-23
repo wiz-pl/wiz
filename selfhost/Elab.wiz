@@ -3251,15 +3251,18 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                 | .mk L' _ _ _ => tApps fam (tmsAppend (shiftTms (base - L') args) (match nidx with
                   | .zero => .tnil
                   | .succ _ => .tcons (.var (base - 1 - d)) .tnil));
-              -- the constructor at this tag applied to the field variables (so the
-              -- payload is the constructor's own, including its index proof: rebuilding
-              -- it from `rest✝` leaves the trailing proof payload as an opaque projection
-              -- that does not unify with a concrete constructor value)
-              let ctorKey := String.append (String.append T ".") c;
-              let curVal : Tm := match Globals.valueOf gs ctorKey with
-                | .some (.const nm _ _ v ty) =>
-                  tApps (.const nm lps lvs v ty)
-                    (tmsAppend (shiftTms (base - L) args) (fieldVarsAt base d0 F 0))
+              -- at an unindexed type the constructor's trailing proof payload is closed,
+              -- so apply the constructor global itself to the field variables (rebuilding
+              -- it from `rest✝` leaves the proof pair as an opaque projection that does
+              -- not unify with a concrete constructor value). An indexed type keeps the
+              -- scrutinee's actual index proof from `rest✝`.
+              let curVal : Tm := match nidx with
+                | .zero => match Globals.valueOf gs (String.append (String.append T ".") c) with
+                  | .some (.const nm _ _ v ty) =>
+                    tApps (.const nm lps lvs v ty)
+                      (tmsAppend (shiftTms (base - L) args) (fieldVarsAt base d0 F 0))
+                  | _ => .con (.pair (tagTmB lifted nc i)
+                      (payloadFromFields ls (fieldVarsAt base d0 F 0) (sndN F (.var (F + Rc + 1)))))
                 | _ => .con (.pair (tagTmB lifted nc i)
                     (payloadFromFields ls (fieldVarsAt base d0 F 0) (sndN F (.var (F + Rc + 1)))));
               let env7 := TCtx.env (Cx.c cx7);
