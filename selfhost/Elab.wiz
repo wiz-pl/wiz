@@ -3298,7 +3298,9 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                     | .false => match revertCols with
                       | .true => mtB
                       | .false => match goalMentionsScrutinee with
-                        | .true => mtB
+                        -- refine the goal with the branch's constructor built from the
+                        -- field variables (so a nested split can substitute a field)
+                        | .true => eval (.cons curValV (.cons (fresh d) oldEnv)) MB
                         | .false => expected);
               match afterE with
               | .mk cxE rem =>
