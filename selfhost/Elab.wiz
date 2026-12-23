@@ -3175,10 +3175,10 @@ def otherMember (idx res : Tm) : Bool := match idx with
     | .tag _ j => Bool.not (Nat.beq i j)
     | _ => .false
   | _ => .false
-def payloadFromFields : List Bool → List Tm → Tm → Tm
+def payloadFromFields : List Bool → Tms → Tm → Tm
   | .nil, _, tail => tail
-  | .cons b bs, .cons f fs, tail => .pair (upIfT b f) (payloadFromFields bs fs tail)
-  | _, .nil, tail => tail
+  | .cons b bs, .tcons f fs, tail => .pair (upIfT b f) (payloadFromFields bs fs tail)
+  | _, .tnil, tail => tail
 -- one branch per constructor, in the context of the method's binders (`cx3`, at depth
 -- `d + 3`): `fun rest ih => let fields; (let hyps; let cur✝; fun q =>) …`
 def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val) (cols : List Col)
