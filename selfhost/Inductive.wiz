@@ -1052,43 +1052,6 @@ partial def forceMeta (es : ES) (v : Val) : Val := match v with
 -- a solved metavariable's application, replaced by its solution. Level metavariables are
 -- solved after the values that mention them were built, so a forced value is rebuilt
 -- with their solutions in every level it carries (the frontend's `instLevel`).
-def valHasSolvedMeta (es : ES) (v : Val) : Bool := match v with
-  | .vne (.haxiom n _) _ => match metaId n with
-    | .some i => match ES.get es i with
-      | .mk _ (.some _) _ _ => .true
-      | _ => .false
-    | .none => .false
-  | _ => .false
-partial def spineHasSolvedMeta (es : ES) : Spine → Bool
-  | .snil => .false
-  | .sapp sp a => Bool.or (spineHasSolvedMeta es sp) (valHasSolvedMeta es a)
-  | .sfst sp => spineHasSolvedMeta es sp
-  | .ssnd sp => spineHasSolvedMeta es sp
-  | .secase sp _ _ _ => spineHasSolvedMeta es sp
-  | .ssplit sp _ _ _ _ => spineHasSolvedMeta es sp
-  | .sabsurd sp _ => spineHasSolvedMeta es sp
-  | .sdelim sp _ _ _ _ _ _ => spineHasSolvedMeta es sp
-  | .sind sp _ _ _ _ _ _ _ => spineHasSolvedMeta es sp
-  | .ssfix sp _ _ _ _ _ _ _ _ => spineHasSolvedMeta es sp
-  | .sscase sp _ _ _ _ _ _ _ _ _ => spineHasSolvedMeta es sp
-  | .sout sp => spineHasSolvedMeta es sp
-  | .sdown sp => spineHasSolvedMeta es sp
-  | .ssigq sp _ _ _ _ _ => spineHasSolvedMeta es sp
-def forceSpineMeta (es : ES) : Spine → Spine
-  | .snil => .snil
-  | .sapp sp a => .sapp (forceSpineMeta es sp) (forceMeta es a)
-  | .sfst sp => .sfst (forceSpineMeta es sp)
-  | .ssnd sp => .ssnd (forceSpineMeta es sp)
-  | .secase sp env m bs => .secase (forceSpineMeta es sp) env m bs
-  | .ssplit sp env q m b => .ssplit (forceSpineMeta es sp) env q m b
-  | .sabsurd sp m => .sabsurd (forceSpineMeta es sp) m
-  | .sdelim sp v P a b c d => .sdelim (forceSpineMeta es sp) v P a b c d
-  | .sind sp l I D v P m i => .sind (forceSpineMeta es sp) l I D v P m i
-  | .ssfix sp l I D v P f s i => .ssfix (forceSpineMeta es sp) l I D v P f s i
-  | .sscase sp l q I D v P m s i => .sscase (forceSpineMeta es sp) l q I D v P m s i
-  | .sout sp => .sout (forceSpineMeta es sp)
-  | .sdown sp => .sdown (forceSpineMeta es sp)
-  | .ssigq sp i j A env B => .ssigq (forceSpineMeta es sp) i j A env B
 mutual
 partial def force (es : ES) (v : Val) : Val := match v with
   -- (a registered operation's stored arguments may contain solved metavariables:
@@ -1105,16 +1068,6 @@ partial def force (es : ES) (v : Val) : Val := match v with
         | .cons a .nil => force es (vNatOp2Now op nb d (forceMeta es a) (forceMeta es b))
         | _ => forceWhnf es v
       | .nil => forceWhnf es v
-  -- (a glued definition applied to a solved metavariable: `HAdd.hAdd ?A ?B ?C ?inst c a`
-  -- where the term was built before unification solved the type/instance arguments. Its
-  -- thunk captured the raw metas; rebuild the application on their solutions before
-  -- unfolding, or the projection is stuck on a metavariable the kernel view still sees.)
-  | .vglued (.hconst n ps ls val ty) sp _ =>
-    match spineHasSolvedMeta es sp with
-    | .true =>
-      let v0 : Val := .vglued (.hconst n ps ls val ty) .snil (memo (fun _ => eval .nil (substIfAny ps ls val)));
-      forceWhnf es (forceSp v0 (forceSpineMeta es sp))
-    | .false => forceWhnf es v
   | _ => forceWhnf es v
 partial def forceWhnf (es : ES) (v : Val) : Val := match whnf v with
   | .vne (.haxiom n _) sp => match metaId n with
