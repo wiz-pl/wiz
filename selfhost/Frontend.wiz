@@ -476,11 +476,19 @@ def elab : Scope → Syntax → Elab
     | .privTo m => .err (("'" +++ privBase n) +++ "' is private to module " +++ m)
     | .missing => match strEq n "Unit" with
       | .true => .ok (.unit (ln 1))
-      | .false => match strEq n "Size" with
-        -- (the size sort, as in the Lean frontend: `Size`, `∞`, `↑s` and `Size< s` are
-        -- terms; this path is the declaration scope checker)
-        | .true => .ok .size
-        | .false => .err ("unknown identifier " +++ n)
+      | .false => match strEq n "True" with
+        | .true => .ok .ptrue
+        | .false => match strEq n "Empty" with
+          | .true => .ok (.empty (ln 1))
+          | .false => match strEq n "False" with
+            | .true => .ok .pfalse
+            | .false => match strEq n "Qty" with
+              | .true => .ok .qty
+              | .false => match strEq n "Size" with
+                -- (the size sort, as in the Lean frontend: `Size`, `∞`, `↑s` and `Size< s` are
+                -- terms; this path is the declaration scope checker)
+                | .true => .ok .size
+                | .false => .err ("unknown identifier " +++ n)
   | names, s => match strEq (kindOf s) "term.ident" with
     | .true => elab names (kid s 0)
     | .false => match strEq (kindOf s) "term.num" with
@@ -542,9 +550,19 @@ def elab : Scope → Syntax → Elab
                           | .ok b => .ok (.sigma .qw .lhole .lhole a b)
                           | e => e
                         | e => e
-                      -- (Σ types are elaborated by `inferType`; this scope-level path is
-                      -- used for the simple type annotations in the C header parser)
-                      | .false => .err ("unsupported syntax " +++ kindOf s)
+                      | .false => match strEq (kindOf s) "term.depSigma" with
+                        -- `(x y : A) × B`: a dependent Σ, as `pis` builds a dependent Π
+                        | .true => match binderQ (kid s 0) with
+                          | .some q => sigmas names q (binderNames (kid s 0)) (binderType (kid s 0)) (kid s 2)
+                          | .none => .err qtyErr
+                        | .false => match strEq (kindOf s) "term.proj" with
+                          | .true => match elab names (kid s 0) with
+                            | .ok t => match numValueE (kid s 2) with
+                              | 1 => .ok (.fst t)
+                              | 2 => .ok (.snd t)
+                              | _ => .err "a projection is .1 or .2"
+                            | e => e
+                          | .false => .err ("unsupported syntax " +++ kindOf s)
   --|ex
   --| | _, _ => .err "not implemented"
   --sol>
@@ -562,6 +580,15 @@ def pis : Scope → Q → List String → Option Syntax → Syntax → Elab
     | .some a => match elab names a with
       | .ok aT => match pis (Scope.bind names x) q xs ty body with
         | .ok b => .ok (piTm q aT b)
+        | e => e
+      | e => e
+def sigmas : Scope → Q → List String → Option Syntax → Syntax → Elab
+  | names, _, .nil, _, body => elab names body
+  | names, q, .cons x xs, ty, body => match ty with
+    | .none => .err "a Σ needs a binder type"
+    | .some a => match elab names a with
+      | .ok aT => match sigmas (Scope.bind names x) q xs ty body with
+        | .ok b => .ok (.sigma q .lhole .lhole aT b)
         | e => e
       | e => e
 def lams : Scope → List String → Syntax → Elab

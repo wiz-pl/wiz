@@ -2880,8 +2880,14 @@ def checkUnitVal (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) : TE
 def checkUnified (gs : Globals) (es : ES) (cx : Cx) (ty : Val) (ty' : Val) (t : Tm) : TE :=
   match unifyLater es cx ty ty' with
   | .some es2 => .ok t ty es2
-  | .none => .err (String.append (String.append "type mismatch: expected " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es ty))))
-      (String.append ", got " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es ty')))))
+  -- (the host's `unifyAt0`): unification is untyped, so it misses type-directed
+  -- conversion (η at `Unit`, regularity of a cast between convertible types, stuck
+  -- eliminations whose methods are definitionally equal). Ask the kernel's `subTy`
+  -- before failing; it treats unsolved metavariables as rigid, as the host does.
+  | .none => match subTy (Cx.c cx) ty' ty with
+    | .true => .ok t ty es
+    | .false => .err (String.append (String.append "type mismatch: expected " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es ty))))
+        (String.append ", got " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es ty')))))
 -- a checked identifier: its *own* type first (with its implicit Π kept: `IO.pure` against
 -- `{A} → A → IO A`), then the inferred type with its implicits inserted (`List.length`
 -- against `List Nat → Nat`)
@@ -3583,7 +3589,7 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
           let ihLvls' := List.append ihLvls recsT;
           match ihLetsB gs MB0 MB (d + 2) d0 F np L args I idx modeB fcols cx6 0 recsT with
           | .mk wrapIH cx7 => match mc with
-            | .mk _ params p n _ _ _ pts ptsI _ _ _ =>
+            | .mk _ params p n _ _ _ pts ptsI _ _ pqs =>
               let revertCols := Bool.and (Bool.not top)
                 (Bool.and (Bool.not modeA) (Bool.and (Bool.not modeB) (Nat.lt 0 G)));
               let base := d0 + F + Rc;
@@ -3727,7 +3733,7 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                     | .true => mapL (fun l => selMapLevel l depsS) ihLvls';
                   let genR : GenC := match top with
                     | .true => match genBind es cxS rem (dropL (p + 1) params) with
-                      | .mk cx9 expected' tys' => GenC.mk cx9 expected' (regen p n (Cx.lvl cxS) tys' colsS')
+                      | .mk cx9 expected' tys' => GenC.mk cx9 expected' (regen p n (Cx.lvl cxS) tys' pqs colsS')
                     | .false => match revertCols with
                       | .true => match genCols cxS rem (dropL (k + 1) cols) with
                         | .mk cx9 expected' newLater =>
@@ -4667,12 +4673,12 @@ def elabTeleI (gs : Globals) : Scope → Nat → List Field → TmsR
 inductive ColsR where
   | ok (cols : List Col)
   | err (msg : String)
-def scrutCols (params : List String) (pts ptsI : Tms) : List Syntax → ColsR
+def scrutCols (params : List String) (pts ptsI : Tms) (qparams : List Q) : List Syntax → ColsR
   | .nil => .ok .nil
   | .cons s rest => match indexIn params (identOf s) 0 with
     | .none => .err "a match must be on parameters"
-    | .some i => match scrutCols params pts ptsI rest with
-      | .ok cs => .ok (.cons (.mk i (nthTm pts i) (nthTm ptsI i) .qw) cs)
+    | .some i => match scrutCols params pts ptsI qparams rest with
+      | .ok cs => .ok (.cons (.mk i (nthTm pts i) (nthTm ptsI i) (paramQAt qparams i)) cs)
       | e => e
 -- the structural column: the leftmost one any clause has a constructor pattern in
 def anyCtorAt (k : Nat) : List Clause → Bool
@@ -4728,7 +4734,11 @@ def matchDefCmd (gs : Globals) (stx : Syntax) : Step := match kid stx 1 with
       let us := univParamsOf stx;
       match elabParams gs us (Cx.mk empty (Globals.scope gs) .nil) ps with
       | .err m => errStep gs m
-      | .ok pts cxP0 => match scrutCols params pts pts (nonAtoms (kids (kid body 1))) with
+      | .ok pts cxP0 =>
+        let pqs := resolveQs (paramCtx empty pts) (binderDflts (kids (kid stx 3))) (match binderQs (kids (kid stx 3)) with
+          | .some qs => qs
+          | .none => .nil) pts;
+        match scrutCols params pts pts pqs (nonAtoms (kids (kid body 1))) with
         | .err m => errStep gs m
         | .ok cols => match inferType gs (ES.withParams ES.empty us) cxP0 rStx with
           | .err m => errStep gs m
@@ -4738,9 +4748,6 @@ def matchDefCmd (gs : Globals) (stx : Syntax) : Step := match kid stx 1 with
             | .ok esR' => match zonk esR' n RE0 with
               | .none => errStep gs "could not infer an implicit argument"
               | .some RE =>
-                let pqs := resolveQs (paramCtx empty pts) (binderDflts (kids (kid stx 3))) (match binderQs (kids (kid stx 3)) with
-                  | .some qs => qs
-                  | .none => .nil) pts;
                 let tyT := sortTy (piTeleQ pqs pts RE);
                 let sc := bindAll (Globals.scope gs) params;
                 match peelCtx n empty (eval .nil tyT) with

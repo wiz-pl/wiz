@@ -462,13 +462,19 @@ def nthTm : Tms → Nat → Tm
     | .zero => t
     | .succ j => nthTm rest j
 -- move the columns of the parameters after `p` to their new binders from depth `base`
-def regen (p n base : Nat) (tys : Tms) : List Col → List Col
+def paramQAt : List Q → Nat → Q
+  | .nil, _ => .qw
+  | .cons q rest, .zero => q
+  | .cons _ rest, .succ k => paramQAt rest k
+def regen (p n base : Nat) (tys : Tms) (qparams : List Q) : List Col → List Col
   | .nil => .nil
   | .cons (.mk l ty tyI q) rest => match Bool.and (Nat.lt p l) (Nat.lt l n) with
     | .true =>
       let ty' := nthTm tys (l - p - 1);
-      .cons (.mk (base + (l - p - 1)) ty' ty' q) (regen p n base tys rest)
-    | .false => .cons (.mk l ty tyI q) (regen p n base tys rest)
+      -- the reverted parameter's declared quantity (a `(0 k : Nat)` stays erased,
+      -- so its pattern variable's `let` does not use the erased binder relevantly)
+      .cons (.mk (base + (l - p - 1)) ty' ty' (paramQAt qparams l)) (regen p n base tys qparams rest)
+    | .false => .cons (.mk l ty tyI q) (regen p n base tys qparams rest)
 def genVars (d : Nat) : Nat → Nat → Tms
   | .zero, _ => .tnil
   | .succ k, l => .tcons (.var (d - 1 - l)) (genVars d k (l + 1))
