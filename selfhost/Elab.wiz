@@ -70,6 +70,83 @@ inductive RflR where
 -- a `fun` binder with its written quantity and optional type (for `checkLams`)
 inductive LamB where
   | mk (name : String) (w : QW) (ty : Option Syntax)
+-- **Match type metavariables hide the scrutinees.** The inferred type of a match is a
+-- metavariable over the context variables the match does not scrutinize (the host's
+-- `freshTypeMeta ctx'` with the scrutinee binders marked unbound): the motive abstracts
+-- the scrutinized variables, so a meta whose spine carried them would be rewritten by
+-- that abstraction and stop being a pattern for unification. A later variable whose
+-- type mentions a hidden one is hidden too (the reduced telescope stays well-formed).
+def teleAt (xs : List (Unit → Tm)) (i : Nat) : Tm := match xs with
+  | .nil => .star
+  | .cons f rest => match i with
+    | .zero => f ()
+    | .succ k => teleAt rest k
+def lvlIn (l : Nat) : List Nat → Bool
+  | .nil => .false
+  | .cons x rest => match Nat.beq l x with
+    | .true => .true
+    | .false => lvlIn l rest
+def typeRefsHidden (l : Nat) (hid : List Nat) (t : Tm) : Bool := match hid with
+  | .nil => .false
+  | .cons h rest => match Nat.lt h l with
+    | .true => Bool.or (tmContains (.var (l - 1 - h)) t) (typeRefsHidden l rest t)
+    | .false => typeRefsHidden l rest t
+partial def closeHidden (d : Nat) (tele : List (Unit → Tm)) (l : Nat) (hid : List Nat) : List Nat := match Nat.lt l d with
+  | .false => hid
+  | .true => match lvlIn l hid with
+    | .true => closeHidden d tele (l + 1) hid
+    | .false => match typeRefsHidden l hid (teleAt tele (d - 1 - l)) with
+      | .true => closeHidden d tele (l + 1) (.cons l hid)
+      | .false => closeHidden d tele (l + 1) hid
+partial def keptLevels (d : Nat) (l : Nat) (hid : List Nat) : List Nat := match Nat.lt l d with
+  | .false => .nil
+  | .true => match lvlIn l hid with
+    | .true => keptLevels d (l + 1) hid
+    | .false => .cons l (keptLevels d (l + 1) hid)
+def posOfLvl (l : Nat) : List Nat → Nat → Option Nat
+  | .nil, _ => .none
+  | .cons x rest, i => match Nat.beq l x with
+    | .true => .some i
+    | .false => posOfLvl l rest (i + 1)
+def remapTy (l pos : Nat) (kept : List Nat) (t : Tm) : Tm :=
+  mapBaseIdx (fun k => match posOfLvl (l - 1 - k) kept 0 with
+    | .some p => pos - 1 - p
+    | .none => 0) 0 t
+partial def keptTys (d : Nat) (tele : List (Unit → Tm)) (kept : List Nat) (pos : Nat) : Tms := match kept with
+  | .nil => .tnil
+  | .cons l rest =>
+    let ty := remapTy l pos kept (teleAt tele (d - 1 - l));
+    .tcons ty (keptTys d tele rest (pos + 1))
+partial def keptVarTerms (d : Nat) (kept : List Nat) : Tms := match kept with
+  | .nil => .tnil
+  | .cons l rest => .tcons (.var (d - 1 - l)) (keptVarTerms d rest)
+def scrutName (x : Syntax) : Option String := match x with
+  | .ident n => .some n
+  | _ => match strEq (kindOf x) "term.ident" with
+    | .true => match kid x 0 with
+      | .ident n => .some n
+      | _ => .none
+    | .false => .none
+def scrutHidden (gs : Globals) (cx : Cx) : List Syntax → List Nat
+  | .nil => .nil
+  | .cons x rest => match scrutName x with
+    | .none => scrutHidden gs cx rest
+    | .some n => match resolveNameV (Cx.sc cx) gs n with
+      | .ok i => match Nat.lt i (Cx.lvl cx) with
+        | .true => .cons (Cx.lvl cx - 1 - i) (scrutHidden gs cx rest)
+        | .false => scrutHidden gs cx rest
+      | _ => scrutHidden gs cx rest
+def newMetaHidden (es : ES) (cx : Cx) (hidden : List Nat) (A : Val) : MetaR := match es with
+  | .mk ms ps ls lps ins sn pn tr =>
+    let d := Cx.lvl cx;
+    let tele := Cx.tele cx;
+    let hid := closeHidden d tele 0 hidden;
+    let kept := keptLevels d 0 hid;
+    let k := lenL kept;
+    let ty := piTele (keptTys d tele kept 0) (quote k A);
+    let id := Std.Array.size ms;
+    .mk (tApps (.axiomC (metaName id) ty) (keptVarTerms d kept))
+       (.mk (Std.Array.push ms (.mk k .none .none (.some ty))) ps ls lps ins sn pn tr)
 -- **The solution rule with an equation** (the host's `findEqs` and branch
 -- rebinding): an equation mode branch carries `e : i = idx`; when forcing it yields
 -- `y = t` (or `t = y`) for a constructor field `y`, the later fields are rebound with
@@ -989,7 +1066,7 @@ def inferT (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp0 : Option SpT) : 
   markTE sp (match Bool.or (strEq (kindOf s) "term.match") (match ifMatch s with
     | .some _ => Bool.true
     | .none => .false) with
-  | .true => match newMeta es cx (.vsort (.lnum 1)) with
+  | .true => match newMetaHidden es cx (scrutHidden gs cx (nonAtoms (kids (kid s 1)))) (.vsort (.lnum 1)) with
     | .mk mt es1 =>
       let T := eval (TCtx.env (Cx.c cx)) mt;
       match checkT gs es1 cx s T sp with
@@ -1536,6 +1613,19 @@ def inferCast (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT) 
     | .vunit _ => .err "cannot infer the type of this cast: its proof's type computed to True, so it no longer shows the target type; write `(cast e t : T)`"
     | v => .err (String.append "cannot infer the type of this cast: its proof's type is not an equation, but "
         (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) v)))
+  | e => e
+-- `cast e t` in a checking position: `t : A` and `e : A = B` at the expected type `B`
+-- (the host's `term.cast` check arm; its expected type is the computed type equality
+-- `vEqType A B`, so a proof whose type computes to the codes' equation still checks)
+def checkCast (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (expected : Val) (sp : Option SpT) : TE :=
+  match inferT gs es cx (kid s 2) (spKid sp 2) with
+  | .ok t A es1 =>
+    let d := Cx.lvl cx;
+    let Af := force es1 A;
+    let Bf := force es1 expected;
+    match checkT gs es1 cx (kid s 1) (vEqType Af Bf) (spKid sp 1) with
+    | .ok e _ es2 => .ok (.coe (quote d Af) (quote d Bf) e t) expected es2
+    | e => e
   | e => e
 -- `transp P p e` along `e : a = b`: `subst A a P p b e : P b e`, with
 -- `P : (b : A) → a = b → Prop` and `p : P a (refl A a)`
@@ -2854,6 +2944,8 @@ def checkT0 (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) (sp0 : Op
         | .true => checkRfl gs es cx (force es ty)
         | .false => match strEq k "term.refl" with
         | .true => checkTermRefl gs es cx s ty sp
+        | .false => match strEq k "term.cast" with
+        | .true => checkCast gs es cx s ty sp
         | .false => match strEq k "term.absurd" with
         -- `absurd h`: `h` is a proof of `False`/`Empty` and the expected type is what the
         -- proof eliminates into (`exfalso`). The host's rule (`Term.lean:1741`): infer the
