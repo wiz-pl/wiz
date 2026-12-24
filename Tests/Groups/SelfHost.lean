@@ -5114,6 +5114,17 @@ def selfHostGroup : Group where
         | some out =>
           let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
           unless es.isEmpty do throw (IO.userError s!"the selfhost rejected open-index match: {es}") },
+
+    -- `lib/Sha.wiz` (with `Encoding.wiz`, `Word.wiz`): projections through type
+    -- aliases (`Word.U8.toNat`) and native literals in scope-checked field types.
+    { name := "the selfhost checks lib/Sha.wiz", run := fun _ => do
+        let src := "import Sha\n" ++
+          "def msg : List Word.U8 := .cons 97 .nil\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected Sha: {es}") },
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
