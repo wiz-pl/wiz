@@ -1038,14 +1038,40 @@ def applyMetaSpine (k : Nat) (sol : Tm) (sp : Spine) : Option Val :=
   | .some as => .some (applySpOps (eval (envOf as .nil) sol) (dropL k ops))
   | .none => .none
 -- a solved metavariable in a value (`?m` whose solution is now known), checked below
--- so a glued head's stored spine can be resolved before the head is unfolded
-def valHasSolvedMeta (es : ES) (v : Val) : Bool := match v with
-  | .vne (.haxiom n _) _ => match metaId n with
+-- so a glued head's stored spine can be resolved before the head is unfolded. The check
+-- descends through applications and value wrappers: a solved meta nested under another
+-- definition in an argument (`Nat.add (List.length ?m) 0`) must be resolved before the
+-- head unfolds, or the thunk captures the raw hole and computes to a stuck elimination.
+mutual
+partial def valHasSolvedMeta (es : ES) (v : Val) : Bool := match v with
+  | .vne (.haxiom n _) sp => match metaId n with
     | .some i => match ES.get es i with
       | .mk _ (.some _) _ _ => .true
-      | _ => .false
-    | .none => .false
+      | _ => spineHasSolvedMeta es sp
+    | .none => spineHasSolvedMeta es sp
+  | .vne _ sp => spineHasSolvedMeta es sp
+  | .vglued _ sp _ => spineHasSolvedMeta es sp
+  | .vpair a b => Bool.or (valHasSolvedMeta es a) (valHasSolvedMeta es b)
+  | .vup a => valHasSolvedMeta es a
+  | .vcon a => valHasSolvedMeta es a
+  | .vcocon a => valHasSolvedMeta es a
+  | .vulift _ _ a => valHasSolvedMeta es a
+  | .vdesc _ I => valHasSolvedMeta es I
+  | .vdret i => valHasSolvedMeta es i
+  | .vdarg q S E => Bool.or (valHasSolvedMeta es q) (Bool.or (valHasSolvedMeta es S) (valHasSolvedMeta es E))
+  | .vdrec q j E => Bool.or (valHasSolvedMeta es q) (Bool.or (valHasSolvedMeta es j) (valHasSolvedMeta es E))
+  | .vdhrec q H j E => Bool.or (valHasSolvedMeta es q) (Bool.or (valHasSolvedMeta es H) (Bool.or (valHasSolvedMeta es j) (valHasSolvedMeta es E)))
+  | .vszSuc s => valHasSolvedMeta es s
+  | .vsizeLt s => valHasSolvedMeta es s
+  | .vmu _ I D i sz => Bool.or (valHasSolvedMeta es I) (Bool.or (valHasSolvedMeta es D) (Bool.or (valHasSolvedMeta es i) (valHasSolvedMeta es sz)))
+  | .vnu _ I D i sz => Bool.or (valHasSolvedMeta es I) (Bool.or (valHasSolvedMeta es D) (Bool.or (valHasSolvedMeta es i) (valHasSolvedMeta es sz)))
+  | .vscofix _ I D A f sz i a => Bool.or (valHasSolvedMeta es I) (Bool.or (valHasSolvedMeta es D) (Bool.or (valHasSolvedMeta es A) (Bool.or (valHasSolvedMeta es f) (Bool.or (valHasSolvedMeta es sz) (Bool.or (valHasSolvedMeta es i) (valHasSolvedMeta es a))))))
+  | .vcoit _ I D S st i s => Bool.or (valHasSolvedMeta es I) (Bool.or (valHasSolvedMeta es D) (Bool.or (valHasSolvedMeta es S) (Bool.or (valHasSolvedMeta es st) (Bool.or (valHasSolvedMeta es i) (valHasSolvedMeta es s)))))
+  | .vnatglue _ _ _ args _ => envHasSolvedMeta es args
   | _ => .false
+partial def envHasSolvedMeta (es : ES) : Env → Bool
+  | .nil => .false
+  | .cons a rest => Bool.or (valHasSolvedMeta es a) (envHasSolvedMeta es rest)
 partial def spineHasSolvedMeta (es : ES) : Spine → Bool
   | .snil => .false
   | .sapp sp a => Bool.or (spineHasSolvedMeta es sp) (valHasSolvedMeta es a)
@@ -1061,6 +1087,7 @@ partial def spineHasSolvedMeta (es : ES) : Spine → Bool
   | .sout sp => spineHasSolvedMeta es sp
   | .sdown sp => spineHasSolvedMeta es sp
   | .ssigq sp _ _ _ _ _ => spineHasSolvedMeta es sp
+end
 -- the declared type of a constant is a type former when, after its Π binders, it is a
 -- sort: forcing such a head with resolved spine arguments is unnecessary and changes the
 -- read-back type (it is a type, not a computation to unfold)
@@ -1091,7 +1118,9 @@ partial def forceMeta (es : ES) (v : Val) : Val := match v with
   | _ => v
 partial def forceSpineMeta (es : ES) : Spine → Spine
   | .snil => .snil
-  | .sapp sp a => .sapp (forceSpineMeta es sp) (forceMeta es a)
+  | .sapp sp a => .sapp (forceSpineMeta es sp) (match valHasSolvedMeta es a with
+      | .true => force es a
+      | .false => a)
   | .sfst sp => .sfst (forceSpineMeta es sp)
   | .ssnd sp => .ssnd (forceSpineMeta es sp)
   | .secase sp env m bs => .secase (forceSpineMeta es sp) env m bs
