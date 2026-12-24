@@ -1158,13 +1158,8 @@ partial def force (es : ES) (v : Val) : Val := match v with
     match spineHasSolvedMeta es sp with
     | .true =>
       let ls' := instLvls es ls;
-      let rebuilt : Val := .vglued (.hconst n ps ls' val ty) (forceSpineMeta es sp)
-        (memo (fun _ => eval .nil (substIfAny ps ls' val)));
-      match tyIsTypeFormer ty with
-      | .true => rebuilt
-      | .false =>
-        let v0 : Val := .vglued (.hconst n ps ls' val ty) .snil (memo (fun _ => eval .nil (substIfAny ps ls' val)));
-        forceWhnf es (forceSp v0 (forceSpineMeta es sp))
+      let v0 : Val := .vglued (.hconst n ps ls' val ty) .snil (memo (fun _ => eval .nil (substIfAny ps ls' val)));
+      forceWhnf es (forceSp v0 (forceSpineMeta es sp))
     | .false => forceWhnf es v
   | _ => forceWhnf es v
 partial def forceWhnf (es : ES) (v : Val) : Val := match whnf v with
