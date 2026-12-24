@@ -2997,14 +2997,26 @@ def termMatch (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) : TE :=
     let d := Cx.lvl cx';
     -- the expected type with each scrutinee replaced by its fresh column variable, so
     -- the split's motive refines goals that mention the scrutinee (`match a with …` in
-    -- an equation about `a`)
-    let goal0 := quote d0 (force es1 ty);
-    let goal1 := shiftTm (d - d0) 0 goal0;
+    -- an equation about `a`). When no scrutinee occurs in the expected type, keep it as
+    -- written (forcing it through quote/eval would unfold definitions and lose the
+    -- expected-first pass for aliases like `TacticM ...`).
+    let goal1 := shiftTm (d - d0) 0 (quote d0 ty);
     let goalTm := applyScrRefs d goal1 (List.reverseOf refs .nil);
-    let ty' := eval (TCtx.env (Cx.c cx')) goalTm;
-    match sortOf (Cx.c cx') ty' with
-    | .none => .err "the type of a match must be a type"
-    | .some v =>
+    match tmEq goalTm goal1 with
+    | .true =>
+      let R := quote d ty;
+      match sortOf (Cx.c cx') ty with
+      | .none => .err "the type of a match must be a type"
+      | .some v =>
+        let mc := MatchCtx.mk "" .nil 0 d v R R .tnil .tnil .nil .nil;
+        match compileM gs mc es1 cx' ty cols .false .nil (clausesOf (kids (kid s 3))) with
+        | .ok t es2 => .ok (wrap t) ty es2
+        | .err m => .err m
+    | .false =>
+      let ty' := eval (TCtx.env (Cx.c cx')) goalTm;
+      match sortOf (Cx.c cx') ty' with
+      | .none => .err "the type of a match must be a type"
+      | .some v =>
         let R := goalTm;
         let mc := MatchCtx.mk "" .nil 0 d v R R .tnil .tnil .nil .nil;
         match compileM gs mc es1 cx' ty' cols .false .nil (clausesOf (kids (kid s 3))) with
