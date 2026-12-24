@@ -1155,7 +1155,7 @@ partial def force (es : ES) (v : Val) : Val := match v with
   -- Type formers are left alone: their forced value is quoted into metavariable
   -- solutions (as types), and unfolding them changes that read-back.
   | .vglued (.hconst n ps ls val ty) sp _ =>
-    match spineHasSolvedMeta es sp with
+    match Bool.and (spineHasSolvedMeta es sp) (Bool.not (tyIsTypeFormer ty)) with
     | .true =>
       let ls' := instLvls es ls;
       let v0 : Val := .vglued (.hconst n ps ls' val ty) .snil (memo (fun _ => eval .nil (substIfAny ps ls' val)));
