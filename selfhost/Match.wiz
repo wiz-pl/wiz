@@ -660,9 +660,13 @@ def shareableLast (cls : List Clause) : Bool := match cls with
     | .some (.mk ps _ rhs) => Bool.and (allVarPatsC ps) (Bool.not (strEq (kindOf rhs) "term.ident"))
     | .none => .false
   | _ => .false
--- the scrutinees of a term `match`, `let`-bound: the context, the columns, the `let`s
+-- the scrutinees of a term `match`, `let`-bound: the context, the columns, the `let`s,
+-- and each scrutinee term with the depth it was inferred at (for abstracting it in the
+-- expected type so the match goal mentions the fresh column variables)
+inductive ScrRef where
+  | mk (t : Tm) (d : Nat)
 inductive SL where
-  | ok (cx : Cx) (cols : List Col) (wrap : Tm → Tm) (es : ES)
+  | ok (cx : Cx) (cols : List Col) (wrap : Tm → Tm) (es : ES) (refs : List ScrRef)
   | err (msg : String)
 inductive BE where
   | ok (bs : Tms) (es : ES)

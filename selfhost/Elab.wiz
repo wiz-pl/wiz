@@ -70,6 +70,19 @@ inductive RflR where
 -- a `fun` binder with its written quantity and optional type (for `checkLams`)
 inductive LamB where
   | mk (name : String) (w : QW) (ty : Option Syntax)
+-- replace every syntactic occurrence of `target` (at `depth` binders) in `t` by the
+-- free variable `varIdx` (shifted under binders), without changing other variable indices
+partial def replaceSubGo (target : Tm) (varIdx : Nat) (depth : Nat) (t : Tm) : Tm :=
+  match tmEq t (shiftTm depth 0 target) with
+  | .true => .var (varIdx + depth)
+  | .false => match t with
+    | .var _ => t
+    | t => tmMapChildren (fun inc child => replaceSubGo target varIdx (depth + inc) child) t
+def applyScrRefs (d : Nat) (g : Tm) : List ScrRef → Tm
+  | .nil => g
+  | .cons (.mk t db) rest =>
+    let target := shiftTm (d - db) 0 t;
+    applyScrRefs d (replaceSubGo target (d - 1 - db) 0 g) rest
 -- **Match type metavariables hide the scrutinees.** The inferred type of a match is a
 -- metavariable over the context variables the match does not scrutinize (the host's
 -- `freshTypeMeta ctx'` with the scrutinee binders marked unbound): the motive abstracts
@@ -2979,18 +2992,26 @@ def checkT0 (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) (sp0 : Op
 def termMatch (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) : TE :=
   match scrutLets gs es cx (nonAtoms (kids (kid s 1))) with
   | .err m => .err m
-  | .ok cx' cols wrap es1 =>
+  | .ok cx' cols wrap es1 refs =>
+    let d0 := Cx.lvl cx;
     let d := Cx.lvl cx';
-    match sortOf (Cx.c cx') ty with
+    -- the expected type with each scrutinee replaced by its fresh column variable, so
+    -- the split's motive refines goals that mention the scrutinee (`match a with …` in
+    -- an equation about `a`)
+    let goal0 := quote d0 (force es1 ty);
+    let goal1 := shiftTm (d - d0) 0 goal0;
+    let goalTm := applyScrRefs d goal1 (List.reverseOf refs .nil);
+    let ty' := eval (TCtx.env (Cx.c cx')) goalTm;
+    match sortOf (Cx.c cx') ty' with
     | .none => .err "the type of a match must be a type"
     | .some v =>
-        let R := quote d ty;
+        let R := goalTm;
         let mc := MatchCtx.mk "" .nil 0 d v R R .tnil .tnil .nil .nil;
-        match compileM gs mc es1 cx' ty cols .false .nil (clausesOf (kids (kid s 3))) with
+        match compileM gs mc es1 cx' ty' cols .false .nil (clausesOf (kids (kid s 3))) with
         | .ok t es2 => .ok (wrap t) ty es2
         | .err m => .err m
 def scrutLets (gs : Globals) (es : ES) (cx : Cx) : List Syntax → SL
-  | .nil => .ok cx .nil (fun b => b) es
+  | .nil => .ok cx .nil (fun b => b) es .nil
   | .cons x rest => match inferT gs es cx x .none with
     | .err m => .err m
     | .ok t xty es1 =>
@@ -3008,7 +3029,8 @@ def scrutLets (gs : Globals) (es : ES) (cx : Cx) : List Syntax → SL
       let d := Cx.lvl cx;
       let A := quote d (force es1' xty);
       match scrutLets gs es1' (Cx.defineL cx "x✝" (fun _ => eval (TCtx.env (Cx.c cx)) t) xty) rest with
-      | .ok cx' cols wrap es2 => .ok cx' (.cons (.mk d A A .qw) cols) (fun b => .letE A t (wrap b)) es2
+      | .ok cx' cols wrap es2 refs =>
+        .ok cx' (.cons (.mk d A A .qw) cols) (fun b => .letE A t (wrap b)) es2 (.cons (.mk t d) refs)
       | e => e
 -- `fun x y => b` against a Π type
 -- (a binder's written quantity must be the Π's, and a written binder type must match
@@ -3716,7 +3738,7 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                           let TgtTy : Tm := applyMotive iDTm scAt;
                           let ITm : Tm := nfAt Dbr (tApps (tLams np I) (shiftTms (Dbr - L) args));
                           let pProof : Tm := .fst (sndN F (.var (Dbr - 1 - (d + 3))));
-                          let PbTc : Tm := replaceVarAt .star 0 MBL;
+                          let PbTc : Tm := replaceVarAt (shiftTm 2 0 scAt) 0 MBL;
                           let Pmotive : Tm := .lam (.lam (.eqTy (shiftTm 2 0 SrcTy) PbTc));
                           let tyEq : Tm := .subst ITm resHere Pmotive (.tyRefl SrcTy) iDTm pProof;
                           .coe SrcTy TgtTy tyEq inE0
