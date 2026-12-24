@@ -3239,9 +3239,8 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
           -- index equation). Not when the goal mentions the scrutinee: those keep the
           -- equation mode below.
           let idxVarLvl : Option Nat := idxVarLvlOf idx L cols;
-          let scrutInGoal := tmContains (.var (d - 1 - L)) (quote d expected);
           let modeA : Bool := match idxVarLvl with
-            | .some _ => Bool.and (Nat.beq nidxE 1) (Bool.not scrutInGoal)
+            | .some _ => Nat.beq nidxE 1
             | .none => .false;
           let idxA : Nat := match idxVarLvl with
             | .some x => x
@@ -3301,9 +3300,11 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
                   let lvl := d - 1 - j;
                   match Nat.beq lvl idxA with
                   | .true => G + 1
-                  | .false => match Nat.lt p lvl with
-                    | .true => j
-                    | .false => j + G + 2;
+                  | .false => match Nat.beq lvl L with
+                    | .true => G
+                    | .false => match Nat.lt p lvl with
+                      | .true => j
+                      | .false => j + G + 2;
                 piTele (genTysModeA p G idxA 0 (tmsDrop (p + 1) pts)) (mapBaseIdx mapR 0 R)
               | .false => piTele (genTys p (d + 2) 0 (tmsDrop (p + 1) pts)) (shiftTm (d + 1 - p) (G + 1) R)
             -- (the *current* expected, not the root `R`: a nested split must keep the
@@ -3491,7 +3492,7 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
               let resValTm := nfAt Dbr0 (tApps (tLams np (tLams F res))
                 (tmsAppend (shiftTms (Dbr0 - L) args) (fieldVarsAt Dbr0 d0 F 0)));
               let oldEnv := dropEnv (3 + b) (TCtx.env (Cx.c cx3));
-              let remSrc := eval (.cons .vtt (.cons (eval (TCtx.env (Cx.c cx8)) resValTm) oldEnv)) MB;
+              let remSrc := eval (.cons curValV (.cons (eval (TCtx.env (Cx.c cx8)) resValTm) oldEnv)) MB;
               -- with a closed index at the structural split, `cur✝` (at the method's index)
               -- is moved along `e` to the scrutinee's index: `cur'✝ := coe … cur✝`
               let De := base + 2;
@@ -3517,7 +3518,31 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                       let eLvl := Cx.lvl cx8;
                       let cxe := Cx.bind cx8 "e✝" eTy;
                       let rem := eval (.cons (fresh eLvl) envE) codE;
-                      let eqs := findEqs es eTy (fresh eLvl);
+                      -- the payload's index proof `pProof : res = i` and the branch
+                      -- equation `e : i = idx` compose to `res = idx`; force that to
+                      -- the constructor-equation components the solution rule searches
+                      let Lpost := match top with
+                        | .true => Cx.lvl cxe + 1
+                        | .false => Cx.lvl cxe;
+                      let envAfter := match top with
+                        | .true => .cons .vtt (TCtx.env (Cx.c cxe))
+                        | .false => TCtx.env (Cx.c cxe);
+                      let eqs0 := findEqs es eTy (fresh eLvl);
+                      let eqs := match whnf (force es eTy) with
+                        | .vne (.heq AVal aVal bVal) .snil =>
+                          let resTm : Tm := shiftTm (Lpost - Dbr0) 0 resValTm;
+                          let restV : Tm := .var (Lpost - 1 - (d + 3));
+                          let pProofTm : Tm := .fst (sndN F restV);
+                          let eTm : Tm := .var (Lpost - 1 - eLvl);
+                          let Atm : Tm := quote Lpost AVal;
+                          let at : Tm := quote Lpost aVal;
+                          let bt : Tm := quote Lpost bVal;
+                          let Pm : Tm := .lam (.lam (.eq (shiftTm 2 0 Atm) (shiftTm 2 0 resTm) (.var 1)));
+                          let prfTm : Tm := .subst Atm at Pm pProofTm bt eTm;
+                          let prfVal := eval envAfter prfTm;
+                          let resVal := eval envAfter resTm;
+                          findEqs es (vEq AVal resVal bVal) prfVal
+                        | _ => eqs0;
                       match top with
                       | .true =>
                         let enve := TCtx.env (Cx.c cxe);
@@ -3594,8 +3619,9 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                           let applyMotive : Tm → Tm → Tm := fun (ix sc : Tm) =>
                             instAt sc 0 (instAt ix 1 MBL);
                           let iDTm : Tm := .var (Dbr - 1 - d);
-                          let SrcTy : Tm := applyMotive resHere .star;
-                          let TgtTy : Tm := applyMotive iDTm .star;
+                          let scAt : Tm := shiftTm (Dbr - base) 0 curVal;
+                          let SrcTy : Tm := applyMotive resHere scAt;
+                          let TgtTy : Tm := applyMotive iDTm scAt;
                           let ITm : Tm := nfAt Dbr (tApps (tLams np I) (shiftTms (Dbr - L) args));
                           let pProof : Tm := .fst (sndN F (.var (Dbr - 1 - (d + 3))));
                           let PbTc : Tm := replaceVarAt .star 0 MBL;
