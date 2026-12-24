@@ -70,6 +70,136 @@ inductive RflR where
 -- a `fun` binder with its written quantity and optional type (for `checkLams`)
 inductive LamB where
   | mk (name : String) (w : QW) (ty : Option Syntax)
+-- **The solution rule with an equation** (the host's `findEqs` and branch
+-- rebinding): an equation mode branch carries `e : i = idx`; when forcing it yields
+-- `y = t` (or `t = y`) for a constructor field `y`, the later fields are rebound with
+-- `y := t` and the branch body is cast back along the equation (e.g. `Vec.tail`'s
+-- `Nat.succ n_field = Nat.succ n` computes to `n_field = n`).
+inductive EqComp where
+  | mk (prf ty a b : Val)
+partial def findEqs (es : ES) (ty : Val) (e : Val) : List EqComp :=
+  match whnf (force es ty) with
+  | .vne (.heq A a b) .snil => .cons (.mk e A a b) .nil
+  | .vsigma _ _ _ A envB B =>
+    let e1 := vfst e;
+    List.append (findEqs es (force es A) e1)
+      (findEqs es (eval (.cons e1 envB) B) (vsnd e))
+  | _ => .nil
+inductive Sol where
+  | none
+  | some (yL : Nat) (tv : Val) (yFirst : Bool) (prf : Val) (tyA : Val)
+def solVarLvl (v : Val) : Option Nat := match v with
+  | .vne (.hvar x) .snil => .some x
+  | .vglued (.hvar x) .snil _ => .some x
+  | _ => .none
+def colHasL (l : Nat) : List Col → Bool
+  | .nil => .false
+  | .cons (.mk l' _ _ _) rest => match Nat.beq l l' with
+    | .true => .true
+    | .false => colHasL l rest
+def laterClean (D yL : Nat) (t : Tm) : List Col → Bool
+  | .nil => .true
+  | .cons (.mk l _ _ _) rest => match Nat.le yL l with
+    | .true => Bool.and (Bool.not (tmContains (.var (D - 1 - l)) t)) (laterClean D yL t rest)
+    | .false => laterClean D yL t rest
+def tryOrient (es : ES) (D : Nat) (fcols : List Col) (prf ty yv tv : Val) (yFirst : Bool) : Sol :=
+  match solVarLvl yv with
+  | .none => .none
+  | .some yL => match colHasL yL fcols with
+    | .false => .none
+    | .true => match laterClean D yL (quote D tv) fcols with
+      | .true => .some yL tv yFirst prf ty
+      | .false => .none
+partial def tryEqComps (es : ES) (D : Nat) (fcols : List Col) : List EqComp → Sol
+  | .nil => .none
+  | .cons (.mk prf ty a b) rest => match tryOrient es D fcols prf ty a b .true with
+    | .some yL tv yf prf' ty' => .some yL tv yf prf' ty'
+    | .none => match tryOrient es D fcols prf ty b a .false with
+      | .some yL tv yf prf' ty' => .some yL tv yf prf' ty'
+      | .none => tryEqComps es D fcols rest
+inductive SelDep where
+  | mk (oldL : Nat) (newL : Nat) (ty : Tm) (q : Q)
+inductive SelPair where
+  | mk (oldL : Nat) (newL : Nat)
+def selRevDeps : List SelDep → List SelDep → List SelDep
+  | .nil, acc => acc
+  | .cons d rest, acc => selRevDeps rest (.cons d acc)
+def selRevCols : List Col → List Col → List Col
+  | .nil, acc => acc
+  | .cons c rest, acc => selRevCols rest (.cons c acc)
+def selLookup (l : Nat) : List SelPair → Option Nat
+  | .nil => .none
+  | .cons (.mk a b) rest => match Nat.beq l a with
+    | .true => .some b
+    | .false => selLookup l rest
+def selValAt (l yL : Nat) (tv : Val) (pairs : List SelPair) : Val :=
+  match Nat.beq l yL with
+  | .true => tv
+  | .false => match selLookup l pairs with
+    | .some nl => fresh nl
+    | .none => fresh l
+partial def selEnv (L0 i yL : Nat) (tv : Val) (pairs : List SelPair) : Env :=
+  match Nat.lt i L0 with
+  | .false => .nil
+  | .true => .cons (selValAt (L0 - 1 - i) yL tv pairs) (selEnv L0 (i + 1) yL tv pairs)
+inductive RebindR where
+  | mk (cx : Cx) (cols : List Col) (deps : List SelDep) (pairs : List SelPair)
+partial def rebindGo (L0 yL : Nat) (tv : Val) : Cx → List Col → List SelPair → List SelDep → List Col → RebindR
+  | cx, .nil, pairs, depAcc, colAcc => .mk cx (selRevCols colAcc .nil) (selRevDeps depAcc .nil) pairs
+  | cx, .cons (.mk oldL tyOld tyI q) rest, pairs, depAcc, colAcc =>
+    match Nat.lt yL oldL with
+    | .false => rebindGo L0 yL tv cx rest pairs depAcc (.cons (.mk oldL tyOld tyI q) colAcc)
+    | .true =>
+      let cur := Cx.lvl cx;
+      let tyVal := eval (selEnv L0 0 yL tv pairs) (shiftTm (L0 - oldL) 0 tyOld);
+      let tyTm := quote cur tyVal;
+      let cx1 := Cx.bind cx "_" tyVal;
+      rebindGo L0 yL tv cx1 rest (.cons (.mk oldL cur) pairs)
+        (.cons (.mk oldL cur tyOld q) depAcc) (.cons (.mk cur tyTm tyTm q) colAcc)
+def selMapLevel (l : Nat) : List SelDep → Nat
+  | .nil => l
+  | .cons (.mk oldL newL _ _) rest => match Nat.beq l oldL with
+    | .true => newL
+    | .false => selMapLevel l rest
+def selBuildGd (L0 : Nat) : Tm → List SelDep → Tm
+  | gd, .nil => gd
+  | gd, .cons (.mk oldL _ ty q) rest =>
+    let tyL := shiftTm (L0 - oldL) 0 ty;
+    let body := abstractOcc (.var (L0 - 1 - oldL)) gd 0;
+    selBuildGd L0 (piTm q tyL body) rest
+def selApplyDeps (L0 : Nat) : Tm → List SelDep → Tm
+  | t, .nil => t
+  | t, .cons (.mk oldL _ _ _) rest => selApplyDeps L0 (.app t (.var (L0 - 1 - oldL))) rest
+inductive SolPrep where
+  | mk (has : Bool) (cx : Cx) (cols : List Col) (deps : List SelDep) (yL : Nat) (tv : Val) (yFirst : Bool) (prf : Val) (tyA : Val)
+def selCastApply (L0 : Nat) (rem : Val) (sp : SolPrep) (f : Tm) : Tm :=
+  match sp with
+  | .mk has cx cols deps yL tv yFirst prf tyA => match has with
+    | .false => f
+    | .true =>
+      let gd := selBuildGd L0 (quote L0 rem) (selRevDeps deps .nil);
+      let gdz := abstractOcc (.var (L0 - 1 - yL)) gd 0;
+      let tTm := quote L0 tv;
+      let gdt := instAt tTm 0 gdz;
+      let vtY : Tm := .var (L0 - 1 - yL);
+      let qm : Tm := match yFirst with
+        | .true => .lam (.lam (.eqTy (shiftTm 1 0 gdz) (shiftTm 2 0 gd)))
+        | .false => .lam (.lam (.eqTy (shiftTm 2 0 gdt) (shiftTm 1 0 gdz)));
+      let refl : Tm := match yFirst with
+        | .true => .tyRefl gd
+        | .false => .tyRefl gdt;
+      let aT : Tm := match yFirst with
+        | .true => vtY
+        | .false => tTm;
+      let bT : Tm := match yFirst with
+        | .true => tTm
+        | .false => vtY;
+      let eqPrf : Tm := .subst (quote L0 tyA) aT qm refl bT (quote L0 prf);
+      selApplyDeps L0 (.coe gdt gd eqPrf f) deps
+inductive AfterE where
+  | mk (cx : Cx) (rem : Val) (eqs : List EqComp)
+
+
 mutual
 -- ------------------------------------------------------------------------------------
 -- (A13) The tactic interpreter. Each request either updates the goal state or reports a
@@ -3322,7 +3452,6 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
               let revertCols := Bool.and (Bool.not top)
                 (Bool.and (Bool.not modeA) (Bool.and (Bool.not modeB) (Nat.lt 0 G)));
               let base := d0 + F + Rc;
-              let cols' := List.append (takeL k cols) (List.append fcols (dropL (k + 1) cols));
               -- at the structural split, the method also runs for the hypotheses: a
               -- variable for the column is the value at hand, `cur✝ := con (tag, rest)`
               -- (its index is the method's `i✝`, at level `d`); then `e` (with a
@@ -3380,20 +3509,22 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
               let goalMentionsScrutinee : Bool :=
                 let baseD := Cx.lvl cx3 - (3 + b);
                 tmContains (.var (baseD - 1 - L)) (quote baseD expected);
-              let afterE := match modeA with
-                | .true => Gen.mk cx8 remSrc
+              let afterE : AfterE := match modeA with
+                | .true => AfterE.mk cx8 remSrc .nil
                 | .false => match modeB with
                   | .true => match whnf MBi with
                     | .vpi _ _ _ eTy envE codE =>
+                      let eLvl := Cx.lvl cx8;
                       let cxe := Cx.bind cx8 "e✝" eTy;
-                      let rem := eval (.cons (fresh (Cx.lvl cx8)) envE) codE;
+                      let rem := eval (.cons (fresh eLvl) envE) codE;
+                      let eqs := findEqs es eTy (fresh eLvl);
                       match top with
                       | .true =>
                         let enve := TCtx.env (Cx.c cxe);
-                        Gen.mk (Cx.define cxe "cur'✝" (eval enve curValB) (eval enve curTyB)) rem
-                      | .false => Gen.mk cxe rem
-                    | t => Gen.mk cx8 t
-                  | .false => Gen.mk cx8 (match top with
+                        AfterE.mk (Cx.define cxe "cur'✝" (eval enve curValB) (eval enve curTyB)) rem eqs
+                      | .false => AfterE.mk cxe rem eqs
+                    | t => AfterE.mk cx8 t .nil
+                  | .false => AfterE.mk cx8 (match top with
                     | .true => eval (.cons curValV (.cons (fresh d) oldEnv)) MB
                     | .false => match revertCols with
                       -- refine the reverted columns with the field-built constructor
@@ -3403,62 +3534,81 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                         -- refine the goal with the branch's constructor built from the
                         -- field variables (so a nested split can substitute a field)
                         | .true => eval (.cons curValV (.cons (fresh d) oldEnv)) MB
-                        | .false => expected);
+                        | .false => expected) .nil;
               match afterE with
-              | .mk cxE rem =>
-                let genR : GenC := match top with
-                  | .true => match genBind es cxE rem (dropL (p + 1) params) with
-                    | .mk cx9 expected' tys' => GenC.mk cx9 expected' (regen p n (base + 1 + eB + eB) tys' cols')
-                  | .false => match revertCols with
-                    | .true => match genCols cxE rem (dropL (k + 1) cols) with
-                      | .mk cx9 expected' newLater =>
-                        GenC.mk cx9 expected' (List.append (takeL k cols) (List.append fcols newLater))
-                    | .false => GenC.mk cxE rem cols';
-                match genR with
-                | .mk cx9 expected' cols'' =>
-                  let curCol := match top with
-                    | .true => match modeB with
-                      | .true => Col.mk (base + 2) curTyB curTyB .qw
-                      | .false => Col.mk base curTy curTy .qw
-                    | .false => col;
-                  match compileM gs mc es cx9 expected' cols'' .false ihLvls' (specialize gs T c k F impl curCol cls) with
-                  | .err m => .err (match strEq m "missing case" with
-                    | .true => String.append "missing case " c
-                    | .false => m)
-                  | .ok body es' =>
-                    let inE0 : Tm := match modeB with
-                      | .true => .lam (match top with
-                        | .true => .letE curTyB curValB (tLams G body)
-                        | .false => tLams G body)
-                      | .false => tLams G body;
-                    -- (mode A) cast the branch's refined result `P res con` to the
-                    -- method's result `P i✝ con` along the payload's index equation
-                    let inE : Tm := match modeA with
-                      | .true =>
-                        let Dbr := Cx.lvl cxE;
-                        let dOrig := d - b;
-                        let MBL : Tm := shiftTm (Dbr - dOrig) 2 MB;
-                        let resHere : Tm := shiftTm (Dbr - Dbr0) 0 resValTm;
-                        -- apply `MBL` (under its two motive binders) directly: an
-                        -- applied raw lambda is not inferable by the kernel
-                        let applyMotive : Tm → Tm → Tm := fun (ix sc : Tm) =>
-                          instAt sc 0 (instAt ix 1 MBL);
-                        let iDTm : Tm := .var (Dbr - 1 - d);
-                        let SrcTy : Tm := applyMotive resHere .star;
-                        let TgtTy : Tm := applyMotive iDTm .star;
-                        let ITm : Tm := nfAt Dbr (tApps (tLams np I) (shiftTms (Dbr - L) args));
-                        let pProof : Tm := .fst (sndN F (.var (Dbr - 1 - (d + 3))));
-                        let PbTc : Tm := replaceVarAt .star 0 MBL;
-                        let Pmotive : Tm := .lam (.lam (.eqTy (shiftTm 2 0 SrcTy) PbTc));
-                        let tyEq : Tm := .subst ITm resHere Pmotive (.tyRefl SrcTy) iDTm pProof;
-                        .coe SrcTy TgtTy tyEq inE0
-                      | .false => inE0;
-                    let inner : Tm := match top with
-                      | .true => .letE curTy curVal inE
-                      | .false => inE;
-                    match next es' with
-                    | .ok bs es'' => .ok (.tcons (.lam (.lam (wrap (wrapIH inner)))) bs) es''
-                    | e => e
+              | .mk cxE rem eqs =>
+                let L0 := Cx.lvl cxE;
+                let sol : Sol := match modeB with
+                  | .true => tryEqComps es L0 fcols eqs
+                  | .false => .none;
+                let prep : SolPrep := match sol with
+                  | .none => .mk .false cxE fcols .nil 0 .vtt .true .vtt .vtt
+                  | .some yL tv yFirst prf tyA =>
+                    match rebindGo L0 yL tv cxE fcols .nil .nil .nil with
+                    | .mk cx1 cols1 deps pairs => .mk .true cx1 cols1 deps yL tv yFirst prf tyA;
+                match prep with
+                | .mk has cxS fcolsS depsS yL tv yFirst prf tyA =>
+                  let colsS' := List.append (takeL k cols) (List.append fcolsS (dropL (k + 1) cols));
+                  let ihLvlsS := match has with
+                    | .false => ihLvls'
+                    | .true => mapL (fun l => selMapLevel l depsS) ihLvls';
+                  let genR : GenC := match top with
+                    | .true => match genBind es cxS rem (dropL (p + 1) params) with
+                      | .mk cx9 expected' tys' => GenC.mk cx9 expected' (regen p n (Cx.lvl cxS) tys' colsS')
+                    | .false => match revertCols with
+                      | .true => match genCols cxS rem (dropL (k + 1) cols) with
+                        | .mk cx9 expected' newLater =>
+                          GenC.mk cx9 expected' (List.append (takeL k cols) (List.append fcolsS newLater))
+                      | .false => GenC.mk cxS rem colsS';
+                  match genR with
+                  | .mk cx9 expected' cols'' =>
+                    let curCol := match top with
+                      | .true => match modeB with
+                        | .true => Col.mk (base + 2) curTyB curTyB .qw
+                        | .false => Col.mk base curTy curTy .qw
+                      | .false => col;
+                    match compileM gs mc es cx9 expected' cols'' .false ihLvlsS (specialize gs T c k F impl curCol cls) with
+                    | .err m => .err (match strEq m "missing case" with
+                      | .true => String.append "missing case " c
+                      | .false => m)
+                    | .ok body es' =>
+                      let bodyG := tLams G body;
+                      let inSol : Tm := match has with
+                        | .false => bodyG
+                        | .true => selCastApply L0 rem prep (tLams (lenL depsS) bodyG);
+                      let inE0 : Tm := match modeB with
+                        | .true => .lam (match top with
+                          | .true => .letE curTyB curValB inSol
+                          | .false => inSol)
+                        | .false => inSol;
+                      -- (mode A) cast the branch's refined result `P res con` to the
+                      -- method's result `P i✝ con` along the payload's index equation
+                      let inE : Tm := match modeA with
+                        | .true =>
+                          let Dbr := Cx.lvl cxE;
+                          let dOrig := d - b;
+                          let MBL : Tm := shiftTm (Dbr - dOrig) 2 MB;
+                          let resHere : Tm := shiftTm (Dbr - Dbr0) 0 resValTm;
+                          -- apply `MBL` (under its two motive binders) directly: an
+                          -- applied raw lambda is not inferable by the kernel
+                          let applyMotive : Tm → Tm → Tm := fun (ix sc : Tm) =>
+                            instAt sc 0 (instAt ix 1 MBL);
+                          let iDTm : Tm := .var (Dbr - 1 - d);
+                          let SrcTy : Tm := applyMotive resHere .star;
+                          let TgtTy : Tm := applyMotive iDTm .star;
+                          let ITm : Tm := nfAt Dbr (tApps (tLams np I) (shiftTms (Dbr - L) args));
+                          let pProof : Tm := .fst (sndN F (.var (Dbr - 1 - (d + 3))));
+                          let PbTc : Tm := replaceVarAt .star 0 MBL;
+                          let Pmotive : Tm := .lam (.lam (.eqTy (shiftTm 2 0 SrcTy) PbTc));
+                          let tyEq : Tm := .subst ITm resHere Pmotive (.tyRefl SrcTy) iDTm pProof;
+                          .coe SrcTy TgtTy tyEq inE0
+                        | .false => inE0;
+                      let inner : Tm := match top with
+                        | .true => .letE curTy curVal inE
+                        | .false => inE;
+                      match next es' with
+                      | .ok bs es'' => .ok (.tcons (.lam (.lam (wrap (wrapIH inner)))) bs) es''
+                      | e => e
 -- (A11, HD8) The deriver runner. A deriver is the prelude's `Deriver := String →
 -- MacroM (List Syntax)` (`lib/Prelude.wiz:897`), the same interface as the host's: it
 -- asks the elaborator for the type's reflection (`MacroM.getInductive`) and returns the
