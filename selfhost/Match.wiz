@@ -329,6 +329,9 @@ inductive MatchCtx where
       -- the param indices of the matched columns; a recursive call may pass a new value
       -- for any of them (the motive abstracts all n columns)
       (colsIdx : List Nat)
+      -- the parameter quantities (aligned with `pts`), preserved by the motive's reverted
+      -- parameters so a recursive hypothesis takes an erased parameter at quantity 0
+      (pqs : List Q)
 mutual
 -- a head naming the recursive function: `f` or `@f` (explicit mode)
 def recHeadName (s : Syntax) : String := match s with
@@ -371,7 +374,7 @@ def countExplicit : List BKind → Nat
 -- replace the recursive calls `f …` by hypotheses
 def rewriteRec (mc : MatchCtx) (binds : List Bind) (ihs : List IHName) (stx : Syntax) : Syntax :=
   match mc with
-  | .mk f params p _ _ _ _ _ _ mask colsIdx => match stx with
+  | .mk f params p _ _ _ _ _ _ mask colsIdx _ => match stx with
     | .node k args =>
       let head := kid stx 0;
       let atF := strEq (kindOf head) "term.explicit";

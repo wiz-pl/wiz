@@ -3008,7 +3008,7 @@ def termMatch (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) : TE :=
       match sortOf (Cx.c cx') ty with
       | .none => .err "the type of a match must be a type"
       | .some v =>
-        let mc := MatchCtx.mk "" .nil 0 d v R R .tnil .tnil .nil .nil;
+        let mc := MatchCtx.mk "" .nil 0 d v R R .tnil .tnil .nil .nil .nil;
         match compileM gs mc es1 cx' ty cols .false .nil (clausesOf (kids (kid s 3))) with
         | .ok t es2 => .ok (wrap t) ty es2
         | .err m => .err m
@@ -3018,7 +3018,7 @@ def termMatch (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) : TE :=
       | .none => .err "the type of a match must be a type"
       | .some v =>
         let R := goalTm;
-        let mc := MatchCtx.mk "" .nil 0 d v R R .tnil .tnil .nil .nil;
+        let mc := MatchCtx.mk "" .nil 0 d v R R .tnil .tnil .nil .nil .nil;
         match compileM gs mc es1 cx' ty' cols .false .nil (clausesOf (kids (kid s 3))) with
         | .ok t es2 => .ok (wrap t) ty es2
         | .err m => .err m
@@ -3149,7 +3149,7 @@ def compileM (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Val)
         -- the first split is on the structural column
         let k' := match top with
           | .true => match mc with
-            | .mk _ _ p _ _ _ _ _ _ _ _ => colIndex p cols 0 k
+            | .mk _ _ p _ _ _ _ _ _ _ _ _ => colIndex p cols 0 k
           | .false => k;
         splitCol gs mc es cx expected cols top ihLvls cls k'
 -- the index of the column at level `l` (else `dflt`)
@@ -3336,7 +3336,7 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
     | .mk T lvs args => match Globals.ind gs T with
       | .none => .err (String.append "not an inductive type: " T)
       | .some (.mk np lv0 I0 D0 _ ctors fixed fam0 _) => match mc with
-        | .mk _ params p n v R _ pts _ _ colsIdx =>
+        | .mk _ params p n v R _ pts _ _ colsIdx pqs =>
           -- (U2) the family at the scrutinee's level instantiation: its description and
           -- index type have the declaration's level parameters substituted
           let lps : List String := match Scope.lookup (Globals.scope gs) T with
@@ -3431,8 +3431,8 @@ def splitCtors (gs : Globals) (mc : MatchCtx) (es : ES) (cx : Cx) (expected : Va
                     | .false => match Nat.lt p lvl with
                       | .true => j
                       | .false => j + G + 2;
-                piTele (genTysModeA p G idxA 0 (tmsDrop (p + 1) pts)) (mapBaseIdx mapR 0 R)
-              | .false => piTele (genTys p (d + 2) 0 (tmsDrop (p + 1) pts)) (shiftTm (d + 1 - p) (G + 1) R)
+                piTeleQ (dropL (p + 1) pqs) (genTysModeA p G idxA 0 (tmsDrop (p + 1) pts)) (mapBaseIdx mapR 0 R)
+              | .false => piTeleQ (dropL (p + 1) pqs) (genTys p (d + 2) 0 (tmsDrop (p + 1) pts)) (shiftTm (d + 1 - p) (G + 1) R)
             -- (the *current* expected, not the root `R`: a nested split must keep the
             -- outer split's constructor; `R` is the original result type and re-using it
             -- loses `a := con` when matching `b`)
@@ -3575,7 +3575,7 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
           let ihLvls' := List.append ihLvls recsT;
           match ihLetsB gs MB0 MB (d + 2) d0 F np L args I idx modeB fcols cx6 0 recsT with
           | .mk wrapIH cx7 => match mc with
-            | .mk _ params p n _ _ _ pts ptsI _ _ =>
+            | .mk _ params p n _ _ _ pts ptsI _ _ _ =>
               let revertCols := Bool.and (Bool.not top)
                 (Bool.and (Bool.not modeA) (Bool.and (Bool.not modeB) (Nat.lt 0 G)));
               let base := d0 + F + Rc;
@@ -3592,17 +3592,28 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
               -- it from `rest✝` leaves the proof pair as an opaque projection that does
               -- not unify with a concrete constructor value). An indexed type keeps the
               -- scrutinee's actual index proof from `rest✝`.
-              let curVal : Tm := match nidx with
-                | .zero => match Globals.valueOf gs (String.append (String.append T ".") c) with
-                  | .some (.const nm _ _ v ty) =>
-                    tApps (.const nm lps lvs v ty)
-                      (tmsAppend (shiftTms (base - L) args) (fieldVarsAt base d0 F 0))
-                  | _ => .con (.pair (tagTmB lifted nc i)
-                      (payloadFromFields ls (fieldVarsAt base d0 F 0) (sndN F (.var (F + Rc + 1)))))
+              let restVarBase : Tm := .var (F + Rc + 1);
+              let pAtBase : Tm := .fst (sndN F restVarBase);
+              let ctorGlobal : Tm := match Globals.valueOf gs (String.append (String.append T ".") c) with
+                | .some (.const nm _ _ v ty) =>
+                  tApps (.const nm lps lvs v ty)
+                    (tmsAppend (shiftTms (base - L) args) (fieldVarsAt base d0 F 0))
                 | _ => .con (.pair (tagTmB lifted nc i)
-                    (payloadFromFields ls (fieldVarsAt base d0 F 0) (sndN F (.var (F + Rc + 1)))));
+                    (payloadFromFields ls (fieldVarsAt base d0 F 0) (sndN F restVarBase)));
+              -- (mode A) the constructor at the constructor's index `res`: the constructor
+              -- global applied to the fields (with its refl index proof), for the branch's
+              -- refined goal `P res con`; the method's goal `P i (con (fields, p))` keeps
+              -- the payload's index proof `p : res = i`.
+              let curVal : Tm := match nidx with
+                | .zero => ctorGlobal
+                | _ => match modeA with
+                  | .true => .con (.pair (tagTmB lifted nc i)
+                      (payloadFromFields ls (fieldVarsAt base d0 F 0) (.pair pAtBase .star)))
+                  | .false => .con (.pair (tagTmB lifted nc i)
+                      (payloadFromFields ls (fieldVarsAt base d0 F 0) (sndN F restVarBase)));
               let env7 := TCtx.env (Cx.c cx7);
               let curValV : Val := eval env7 curVal;
+              let ctorValV : Val := eval env7 ctorGlobal;
               let top1 := match top with
                 | .true => 1
                 | .false => 0;
@@ -3618,7 +3629,10 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
               let resValTm := nfAt Dbr0 (tApps (tLams np (tLams F res))
                 (tmsAppend (shiftTms (Dbr0 - L) args) (fieldVarsAt Dbr0 d0 F 0)));
               let oldEnv := dropEnv (3 + b) (TCtx.env (Cx.c cx3));
-              let remSrc := eval (.cons curValV (.cons (eval (TCtx.env (Cx.c cx8)) resValTm) oldEnv)) MB;
+              let refV : Val := match modeA with
+                | .true => ctorValV
+                | .false => curValV;
+              let remSrc := eval (.cons refV (.cons (eval (TCtx.env (Cx.c cx8)) resValTm) oldEnv)) MB;
               -- with a closed index at the structural split, `cur✝` (at the method's index)
               -- is moved along `e` to the scrutinee's index: `cur'✝ := coe … cur✝`
               let De := base + 2;
@@ -3745,12 +3759,17 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                           let applyMotive : Tm → Tm → Tm := fun (ix sc : Tm) =>
                             instAt sc 0 (instAt ix 1 MBL);
                           let iDTm : Tm := .var (Dbr - 1 - d);
+                          let ctorAt : Tm := shiftTm (Dbr - base) 0 ctorGlobal;
                           let scAt : Tm := shiftTm (Dbr - base) 0 curVal;
-                          let SrcTy : Tm := applyMotive resHere scAt;
+                          let SrcTy : Tm := applyMotive resHere ctorAt;
                           let TgtTy : Tm := applyMotive iDTm scAt;
                           let ITm : Tm := nfAt Dbr (tApps (tLams np I) (shiftTms (Dbr - L) args));
                           let pProof : Tm := .fst (sndN F (.var (Dbr - 1 - (d + 3))));
-                          let PbTc : Tm := replaceVarAt (shiftTm 2 0 scAt) 0 MBL;
+                          -- under the motive's `(b) (e')`, the constructor at index `b`
+                          -- with proof variable `e'` (the index equation's variable)
+                          let conMotive : Tm := .con (.pair (tagTmB lifted nc i)
+                            (payloadFromFields ls (fieldVarsAt (Dbr + 2) d0 F 0) (.pair (.var 0) .star)));
+                          let PbTc : Tm := replaceVarAt conMotive 0 MBL;
                           let Pmotive : Tm := .lam (.lam (.eqTy (shiftTm 2 0 SrcTy) PbTc));
                           let tyEq : Tm := .subst ITm resHere Pmotive (.tyRefl SrcTy) iDTm pProof;
                           .coe SrcTy TgtTy tyEq inE0
@@ -4704,9 +4723,10 @@ def matchDefCmd (gs : Globals) (stx : Syntax) : Step := match kid stx 1 with
             | .ok esR' => match zonk esR' n RE0 with
               | .none => errStep gs "could not infer an implicit argument"
               | .some RE =>
-                let tyT := sortTy (piTeleQ (resolveQs (paramCtx empty pts) (binderDflts (kids (kid stx 3))) (match binderQs (kids (kid stx 3)) with
+                let pqs := resolveQs (paramCtx empty pts) (binderDflts (kids (kid stx 3))) (match binderQs (kids (kid stx 3)) with
                   | .some qs => qs
-                  | .none => .nil) pts) pts RE);
+                  | .none => .nil) pts;
+                let tyT := sortTy (piTeleQ pqs pts RE);
                 let sc := bindAll (Globals.scope gs) params;
                 match peelCtx n empty (eval .nil tyT) with
                   | .mk c Rv => match sortOf c Rv with
@@ -4718,7 +4738,7 @@ def matchDefCmd (gs : Globals) (stx : Syntax) : Step := match kid stx 1 with
                           | .some k => colLvl (nthCol cols k)
                           | .none => 0;
                         let R := RE;
-                        let mc := MatchCtx.mk f params p n v R R pts pts (declParamMask stx) (mapL colLvl cols);
+                        let mc := MatchCtx.mk f params p n v R R pts pts (declParamMask stx) (mapL colLvl cols) pqs;
                         let cxP := bindParams (Cx.mk empty (Globals.scope gs) .nil) 0 params pts;
                         -- induction only for a definition that calls itself (a partial one calls
                         -- its axiom); else every split is case analysis (stage 19e)

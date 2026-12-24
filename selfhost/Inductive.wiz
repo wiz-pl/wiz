@@ -2071,7 +2071,24 @@ def unify (es : ES) (cx : Cx) (a b : Val) : Option ES :=
     let b' := force es bg;
     match unifyEqPre es cx a' b' with
     | .done res => res
-    | .skip => unifyCore es cx a b a' b'
+    | .skip => match a' with
+      -- functions: apply both sides to a fresh variable (the host's `.lam` arm); a
+      -- lambda against another value is compared by η. Branch methods and motives are
+      -- lambdas, so without this a metavariable inside one is never reached and a
+      -- conversion of two stuck eliminations fails even when it would solve it.
+      | .vlam e t =>
+        let x := fresh (Cx.lvl cx);
+        let cx' := Cx.bind cx "_" (.vunit (ln 0));
+        let va := eval (.cons x e) t;
+        match b' with
+        | .vlam e' t' => unify es cx' va (eval (.cons x e') t')
+        | _ => unify es cx' va (vapp b' x)
+      | _ => match b' with
+        | .vlam e' t' =>
+          let x := fresh (Cx.lvl cx);
+          let cx' := Cx.bind cx "_" (.vunit (ln 0));
+          unify es cx' (vapp a' x) (eval (.cons x e') t')
+        | _ => unifyCore es cx a b a' b'
 def unifyCore (es : ES) (cx : Cx) (a b a' b' : Val) : Option ES :=
   match flexOf es a' with
   | .flex i k sp => match flexOf es b' with
