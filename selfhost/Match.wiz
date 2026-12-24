@@ -1194,14 +1194,19 @@ def nameOf : InstInfo → String
   | .mk _ n _ _ _ => n
 def isDefaultInst : InstInfo → Bool
   | .mk _ _ _ _ d => d
--- (default_instance) the ordinary candidates, then the defaults
+-- (default_instance) the ordinary candidates, then the defaults. The class filter
+-- is the host's (`Class.lean` `candidates`: `i.cls == cls && !i.isDefault`): two
+-- class types with the same field telescope are observationally equal, so without
+-- it an `Add Nat` instance would answer an `HMul Nat Nat ?C` goal.
 def instsOrdinary : String → List InstInfo → List InstInfo
   | C, .nil => .nil
-  | C, .cons i rest => match isDefaultInst i with
-    | .true => instsOrdinary C rest
-    | .false => match instsOrdinary C rest with
-      | .nil => .cons i .nil
-      | .cons j js => .cons i (.cons j js)
+  | C, .cons i rest => match strEq C (match i with | .mk c _ _ _ _ => c) with
+    | .false => instsOrdinary C rest
+    | .true => match isDefaultInst i with
+      | .true => instsOrdinary C rest
+      | .false => match instsOrdinary C rest with
+        | .nil => .cons i .nil
+        | .cons j js => .cons i (.cons j js)
 def instsDefault : String → List InstInfo → List InstInfo
   | C, .nil => .nil
   | C, .cons i rest => match strEq C (match i with | .mk c _ _ _ _ => c) with

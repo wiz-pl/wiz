@@ -2080,14 +2080,20 @@ def unify (es : ES) (cx : Cx) (a b : Val) : Option ES :=
         let x := fresh (Cx.lvl cx);
         let cx' := Cx.bind cx "_" (.vunit (ln 0));
         let va := eval (.cons x e) t;
-        match b' with
-        | .vlam e' t' => unify es cx' va (eval (.cons x e') t')
-        | _ => unify es cx' va (vapp b' x)
+        let r := match b' with
+          | .vlam e' t' => unify es cx' va (eval (.cons x e') t')
+          | _ => unify es cx' va (vapp b' x);
+        match r with
+        | .some _ => r
+        | .none => unifyConv es cx a' b'
       | _ => match b' with
         | .vlam e' t' =>
           let x := fresh (Cx.lvl cx);
           let cx' := Cx.bind cx "_" (.vunit (ln 0));
-          unify es cx' (vapp a' x) (eval (.cons x e') t')
+          let r := unify es cx' (vapp a' x) (eval (.cons x e') t');
+          match r with
+          | .some _ => r
+          | .none => unifyConv es cx a' b'
         | _ => unifyCore es cx a b a' b'
 def unifyCore (es : ES) (cx : Cx) (a b a' b' : Val) : Option ES :=
   match flexOf es a' with

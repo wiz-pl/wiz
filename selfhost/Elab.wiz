@@ -1202,6 +1202,11 @@ def natRegisterUse (gs : Globals) (es : ES) (cx : Cx) (nm : String) (r : GL) : H
 
 def identHead (gs : Globals) (es : ES) (cx : Cx) (n : String) : HE :=
   let d := Cx.lvl cx;
+  -- the kernel data formers' spellings (as `builtin unit := …`, `empty`, `qty`, `size`
+  -- in the host's `identHead`; the defaults are the surface names)
+  let builtinNm := fun (k dflt : String) => match gs.builtinOf k with
+    | .some v => v
+    | .none => dflt;
   match resolveNameV (Cx.sc cx) gs n with
   | .privTo m nm => .err (("'" +++ privBase nm) +++ "' is private to module " +++ m)
   | .ambiguous names => .err (ambiguousMsg n names)
@@ -1214,18 +1219,21 @@ def identHead (gs : Globals) (es : ES) (cx : Cx) (n : String) : HE :=
           | r => r
         | .err msg => .err msg
       | e => e
-    | .none => match strEq n "Unit" with
+    | .none => match strEq n (builtinNm "unit" "Unit") with
       -- (built in, like `Type`, `True` and `False`: the kernel's `unit`, `ptrue`, `pfalse`)
       | .true => .ok (.unit (ln 1)) (.vsort (.lnum 1)) es .nil
       | .false => match strEq n "True" with
         | .true => .ok .ptrue (.vsort (.lnum 0)) es .nil
-        | .false => match strEq n "False" with
-          | .true => .ok .pfalse (.vsort (.lnum 0)) es .nil
-          | .false => match strEq n "Size" with
-            -- (A19) the size sort, as in the Lean frontend (`Qty` is not a term here:
-            -- quantities are the `quantity` grammar's)
-            | .true => .ok .size (.vsort (.lnum 1)) es .nil
-            | .false => .err (String.append "unknown identifier " n)
+        | .false => match strEq n (builtinNm "empty" "Empty") with
+          | .true => .ok (.empty (ln 1)) (.vsort (.lnum 1)) es .nil
+          | .false => match strEq n "False" with
+            | .true => .ok .pfalse (.vsort (.lnum 0)) es .nil
+            | .false => match strEq n (builtinNm "qty" "Qty") with
+              | .true => .ok .qty (.vsort (.lnum 1)) es .nil
+              | .false => match strEq n (builtinNm "size" "Size") with
+                -- (A19) the size sort, as in the Lean frontend
+                | .true => .ok .size (.vsort (.lnum 1)) es .nil
+                | .false => .err (String.append "unknown identifier " n)
   | .ok i => match Nat.lt i d with
     | .true => .ok (.var i) (lookup (TCtx.types (Cx.c cx)) i) es .nil
     | .false => natRegisterUse gs es cx (globalNameOf gs (i - d))
@@ -3763,16 +3771,23 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                           let scAt : Tm := shiftTm (Dbr - base) 0 curVal;
                           let SrcTy : Tm := applyMotive resHere ctorAt;
                           let TgtTy : Tm := applyMotive iDTm scAt;
-                          let ITm : Tm := nfAt Dbr (tApps (tLams np I) (shiftTms (Dbr - L) args));
-                          let pProof : Tm := .fst (sndN F (.var (Dbr - 1 - (d + 3))));
-                          -- under the motive's `(b) (e')`, the constructor at index `b`
-                          -- with proof variable `e'` (the index equation's variable)
-                          let conMotive : Tm := .con (.pair (tagTmB lifted nc i)
-                            (payloadFromFields ls (fieldVarsAt (Dbr + 2) d0 F 0) (.pair (.var 0) .star)));
-                          let PbTc : Tm := replaceVarAt conMotive 0 MBL;
-                          let Pmotive : Tm := .lam (.lam (.eqTy (shiftTm 2 0 SrcTy) PbTc));
-                          let tyEq : Tm := .subst ITm resHere Pmotive (.tyRefl SrcTy) iDTm pProof;
-                          .coe SrcTy TgtTy tyEq inE0
+                          -- (nondependent motive) when the goal mentions neither the index
+                          -- nor the scrutinee, the refined and method results are the same
+                          -- type: no cast, so a constructor branch returns a plain value
+                          -- (a `coe` between the same data type would be stuck in fields)
+                          match tmEq SrcTy TgtTy with
+                          | .true => inE0
+                          | .false =>
+                            let ITm : Tm := nfAt Dbr (tApps (tLams np I) (shiftTms (Dbr - L) args));
+                            let pProof : Tm := .fst (sndN F (.var (Dbr - 1 - (d + 3))));
+                            -- under the motive's `(b) (e')`, the constructor at index `b`
+                            -- with proof variable `e'` (the index equation's variable)
+                            let conMotive : Tm := .con (.pair (tagTmB lifted nc i)
+                              (payloadFromFields ls (fieldVarsAt (Dbr + 2) d0 F 0) (.pair (.var 0) .star)));
+                            let PbTc : Tm := replaceVarAt conMotive 0 MBL;
+                            let Pmotive : Tm := .lam (.lam (.eqTy (shiftTm 2 0 SrcTy) PbTc));
+                            let tyEq : Tm := .subst ITm resHere Pmotive (.tyRefl SrcTy) iDTm pProof;
+                            .coe SrcTy TgtTy tyEq inE0
                         | .false => inE0;
                       let inner : Tm := match top with
                         | .true => .letE curTy curVal inE
