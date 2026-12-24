@@ -5115,6 +5115,51 @@ def selfHostGroup : Group where
           let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
           unless es.isEmpty do throw (IO.userError s!"the selfhost rejected open-index match: {es}") },
 
+    -- `lib/Data/ListLemmas.wiz`: the reverse/map/filter lemmas (nested `Eq.trans`
+    -- chains, dependent matches on `List`).
+    { name := "the selfhost checks lib/Data/ListLemmas.wiz", run := fun _ => do
+        let src := "import Data.ListLemmas\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected Data.ListLemmas: {es}") },
+
+    -- `lib/Intern.wiz`: interned strings (the `Intern` map over `WordMap`).
+    { name := "the selfhost checks lib/Intern.wiz", run := fun _ => do
+        let src := "import Intern\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected Intern: {es}") },
+
+    -- `lib/WordArray.wiz`: pattern matches in checking position whose expected goal
+    -- mentions the scrutinee (`match a with | .mk l => …`).
+    { name := "the selfhost checks lib/WordArray.wiz", run := fun _ => do
+        let src := "import WordArray\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected WordArray: {es}") },
+
+    -- The solution rule with an equation: `Vec.tail`'s constructor result index
+    -- `Nat.succ n_field` computes against the scrutinee index `Nat.succ n` to
+    -- `n_field = n`, rebinding the later field `xs : V A n`.
+    { name := "the selfhost checks an indexed tail by the equation solution rule", run := fun _ => do
+        let src := "import Prelude\n" ++
+          "inductive V (A : Type) : Nat → Type where\n" ++
+          "  | nil : V A 0\n" ++
+          "  | cons {0 n : Nat} (x : A) (xs : V A n) : V A (Nat.succ n)\n" ++
+          "def V.tail {A : Type} {0 n : Nat} : V A (Nat.succ n) → V A n\n" ++
+          "  | .cons _ xs => xs\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected indexed tail: {es}") },
+
     -- `lib/Sha.wiz` (with `Encoding.wiz`, `Word.wiz`): projections through type
     -- aliases (`Word.U8.toNat`) and native literals in scope-checked field types.
     { name := "the selfhost checks lib/Sha.wiz", run := fun _ => do
