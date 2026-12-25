@@ -1317,6 +1317,10 @@ def coinDescGo (lv : Lvl) : List CoinF → Nat → Tm
 def coinLifts : List CoinF → List Bool
   | .nil => .nil
   | .cons (.mk _ _ _ _ _ l _) rest => .cons l (coinLifts rest)
+def coinFieldLift : Bool → FieldLift
+  | .true => FieldLift.arg
+  | .false => FieldLift.none
+def coinFieldLifts (fs : List CoinF) : List FieldLift := mapL coinFieldLift (coinLifts fs)
 def coinFieldTms : List CoinF → Tms
   | .nil => .tnil
   | .cons (.mk _ _ _ ft _ _ _) rest => .tcons ft (coinFieldTms rest)
@@ -1449,7 +1453,7 @@ def coinductiveCmdL (gs : Globals) (stx : Syntax) : Step :=
                     | .err m => errStep gs3 m
                     | .ok gs4 =>
                       let info := IndInfo.mk np lv I D D
-                        (.cons (.mk "mk" (coinCFields fs) .star (coinFieldQs fs) (mapL (fun (_ : CoinF) => .false) fs) (coinLifts fs)) .nil)
+                        (.cons (.mk "mk" (coinCFields fs) .star (coinFieldQs fs) (mapL (fun (_ : CoinF) => .false) fs) (coinFieldLifts fs)) .nil)
                         .none Tconst (kids (kid stx 3));
                       .mk (String.append T (String.append " : " (show .nil 0 tTy))) (Globals.addCoind gs4 T info)
                   | .false => .mk line gs3
@@ -1806,6 +1810,41 @@ def peelNamed : List String → Syntax → Peel
 -- match is on parameters and the equations compiler's recursion rewrite applies (it
 -- needs the call and the parameters in one syntax). `none` when the shape is anything
 -- else; the definition is then elaborated as written.
+-- the layers of `fun` binders (each layer's binder syntax, outermost first) and the
+-- body; the binders are kept verbatim (implicit/instance/annotated binders included)
+partial def funLayersGo (s : Syntax) : Option (List (List Syntax) × Syntax) := match strEq (kindOf s) "term.fun" with
+  | .true => match funLayersGo (kid s 3) with
+    | .none => .none
+    | .some (rest, body) => .some ((.cons (kids (kid s 1)) rest), body)
+  | .false => .some (.nil, s)
+def wrapFunLayers (rhs : Syntax) : List (List Syntax) → Syntax
+  | .nil => rhs
+  | .cons bs rest => mkNode "term.fun" (.cons (.atom "fun") (.cons (mkNull bs) (.cons (.atom "=>") (one (wrapFunLayers rhs rest)))))
+def wrapMatchAlts (layers : List (List Syntax)) : List Syntax → Option (List Syntax)
+  | .nil => .some .nil
+  | .cons a rest => match strEq (kindOf a) "match.alt" with
+    | .false => .none
+    | .true => match wrapMatchAlts layers rest with
+      | .none => .none
+      | .some rest' => .some (.cons (setKid a 3 (wrapFunLayers (kid a 3) layers)) rest')
+-- `def f bs : T := fun ys => match scruts with | p => rhs` where `T` is an alias of a
+-- function type (`TacticM A`) and the scrutinees are definition parameters: push the
+-- `fun` into every branch (`| p => fun ys => rhs`), so the match is on the parameters and
+-- the equations compiler's structural recursion applies (the host's `defMatchAsEqns?`
+-- handles this shape by moving the fun binder into the equations)
+def funToMatchPush (stx : Syntax) (f : String) : Option Syntax :=
+  match funLayersGo (kid stx 6) with
+  | .none => .none
+  | .some (layers, body) => match strEq (kindOf body) "term.match" with
+    | .false => .none
+    | .true => match wrapMatchAlts layers (kids (kid body 3)) with
+      | .none => .none
+      | .some alts' =>
+        let body' := setKid body 3 (mkNull alts');
+        match scrutsAreParams (fieldNames (fieldsOf (kids (kid stx 3)))) (nonAtoms (kids (kid body' 1))) with
+          | .false => .none
+          | .true => .some (setKid stx 6 body')
+
 def funToMatch (stx : Syntax) : Option Syntax := match strEq (kindOf stx) "command.def" with
   | .false => .none
   | .true => match strEq (kindOf (kid stx 6)) "term.fun" with
@@ -1823,7 +1862,7 @@ def funToMatch (stx : Syntax) : Option Syntax := match strEq (kindOf stx) "comma
             | .false => .none
             | .true => match kids (kid stx 4) with
               | .cons _ (.cons ty _) => match peelNamed names ty with
-                | .fail => .none
+                | .fail => funToMatchPush stx f
                 | .mk bs _ res => .some (mkNode "command.def" (.cons (kid stx 0) (.cons (kid stx 1) (.cons (kid stx 2)
                     (.cons (mkNull (List.append (kids (kid stx 3)) bs))
                       (.cons (mkNull (.cons (.atom ":") (one res)))
@@ -2709,6 +2748,30 @@ def projections (T : String) (us : Syntax) (bs : List Syntax) (sTy pat : Syntax)
 def strIdents : List String → List Syntax
   | .nil => .nil
   | .cons x rest => .cons (identStx x) (strIdents rest)
+-- A type split at its leading binders: `{A B : Type} → m A → …` is one `term.forall` (or a
+-- `term.depArrow`); a type with none is its own result. The field's binders are part of the
+-- projection's *type* but were not part of its *binders*, so `Globals.add` recorded no
+-- implicits for them and every use site treated the first as an explicit argument —
+-- `Monad.bind e f` checked `e` against `{A : Type}`'s domain, `Type` ("expected U0").
+partial def fieldSplitGo (t : Syntax) (acc : List Syntax) : List Syntax × Syntax :=
+  match strEq (kindOf t) "term.forall" with
+  | .true => fieldSplitGo (kid t 3) (List.append acc (kids (kid t 1)))
+  | .false => match strEq (kindOf t) "term.depArrow" with
+    -- `{A B : Type} → {C} → …` is nested, so peel until the type is not a leading binder
+    | .true => fieldSplitGo (kid t 2) (List.append acc (.cons (kid t 0) .nil))
+    | .false => (acc, t)
+def fieldSplit (t : Syntax) : List Syntax × Syntax := fieldSplitGo t .nil
+-- a structure projection's mask also includes the field type's leading binders
+-- (`{A} → …` lives in the return type, not in the generated def's binders)
+def maskStructProjections (gs : Globals) (T : String) (bs : List Syntax) (sTy : Syntax) : List Syntax → Globals
+  | .nil => gs
+  | .cons f rest => match erasedField f with
+    | .true => maskStructProjections gs T bs sTy rest
+    | .false =>
+      let prefix := List.append (implicitBinders bs) (.cons (binderStx "(" ")" "s✝" sTy) .nil);
+      let fbs := (fieldSplit (kid f 4)).1;
+      maskStructProjections (Globals.setMask gs (String.append (String.append T ".") (fieldName f))
+        (List.append (paramMask prefix) (paramMask fbs))) T bs sTy rest
 def structCmd (gs : Globals) (stx : Syntax) : Step :=
   let T := identOf' (kid stx 1);
   let bs := kids (kid stx 3);
@@ -2722,7 +2785,7 @@ def structCmd (gs : Globals) (stx : Syntax) : Step :=
     (.cons (kid stx 4) (.cons (.atom "where") (.cons (mkNull (one ctor)) (one (.atom "structure")))))))));
   let pat := mkNode "term.app" (.cons (mkNode "term.dotIdent" (.cons (.atom ".") (one (.ident "mk")))) (one (mkNull (fieldIdents fs))));
   match defsSteps gs (.cons ind (projections T (kid stx 2) bs sTy pat fs)) with
-  | .mk out gs' => .mk out (Globals.markStruct gs' T)
+  | .mk out gs' => .mk out (maskStructProjections (Globals.markStruct gs' T) T bs sTy fs)
 
 -- (A10) Type classes. `class C (ps) where f₁ : A₁ …` is the structure `C (ps) where
 -- | mk (f₁ : A₁) …` (so a class value is a dictionary, `C.mk …`, and it compiles with no
@@ -2747,19 +2810,6 @@ def classMethBinders : List Syntax → List Syntax
   | .cons b rest => List.append (match isInstB b with
       | .true => List.cons b .nil
       | .false => implicitBinders (List.cons b .nil)) (classMethBinders rest)
--- A type split at its leading binders: `{A B : Type} → m A → …` is one `term.forall` (or a
--- `term.depArrow`); a type with none is its own result. The field's binders are part of the
--- projection's *type* but were not part of its *binders*, so `Globals.add` recorded no
--- implicits for them and every use site treated the first as an explicit argument —
--- `Monad.bind e f` checked `e` against `{A : Type}`'s domain, `Type` ("expected U0").
-partial def fieldSplitGo (t : Syntax) (acc : List Syntax) : List Syntax × Syntax :=
-  match strEq (kindOf t) "term.forall" with
-  | .true => fieldSplitGo (kid t 3) (List.append acc (kids (kid t 1)))
-  | .false => match strEq (kindOf t) "term.depArrow" with
-    -- `{A B : Type} → {C} → …` is nested, so peel until the type is not a leading binder
-    | .true => fieldSplitGo (kid t 2) (List.append acc (.cons (kid t 0) .nil))
-    | .false => (acc, t)
-def fieldSplit (t : Syntax) : List Syntax × Syntax := fieldSplitGo t .nil
 -- the projection's implicits mask: the binders its `def` was given (the class's parameters
 -- made implicit, the instance `self✝`) followed by the field's own binders (`{A B}`, `(x)`),
 -- which live in the declared type only. Same order as the type's Π chain, so
@@ -2949,30 +2999,9 @@ inductive SynR where
 -- first `.inst` entry). A written lambda does not bind them and the Π values do not carry
 -- the binder info, so an instance field's lambda is wrapped with them (the host's
 -- `checkFun`'s implicit-lambda rule).
-def dropThroughInst : List BKind → List BKind
-  | .nil => .nil
-  | .cons .inst rest => rest
-  | .cons _ rest => dropThroughInst rest
-def countImpl : List BKind → Nat
-  | .nil => 0
-  | .cons .impl rest => Nat.add 1 (countImpl rest)
-  | _ => 0
-def fieldImplCount (gs : Globals) (C f : String) : Nat :=
-  match Scope.lookup (Globals.scope gs) (String.append (String.append C ".") f) with
-  | .none => 0
-  | .some i => countImpl (dropThroughInst (globalMask gs i))
-def funWrapBinders : Nat → List Syntax → List Syntax
-  | .zero, acc => acc
-  | .succ k, acc => funWrapBinders k (.cons (mkNode "binder.implicit" (.cons (.atom "{")
-      (.cons (mkNull .nil) (.cons (mkNull (one (.ident "_"))) (.cons (mkNull .nil) (one (.atom "}"))))))) acc)
-def funWrap (n : Nat) (v : Syntax) : Syntax :=
-  mkNode "term.fun" (.cons (.atom "fun") (.cons (mkNull (funWrapBinders n .nil)) (.cons (.atom "=>") (one v))))
 def wrapInstArgs (gs : Globals) (C : String) : List String → List Syntax → List Syntax
   | .nil, _ => .nil
-  | .cons f fs, .cons v vs => .cons (match Bool.and (Nat.lt 0 (fieldImplCount gs C f))
-      (strEq (kindOf v) "term.fun") with
-    | .true => funWrap (fieldImplCount gs C f) v
-    | .false => v) (wrapInstArgs gs C fs vs)
+  | .cons f fs, .cons v vs => .cons (ctorWrapArg (fieldImplCount gs C f) v) (wrapInstArgs gs C fs vs)
   | _, _ => .nil
 def instanceCmd (gs : Globals) (stx : Syntax) : Step :=
   let bs := kids (kid stx 3);

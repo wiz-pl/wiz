@@ -336,20 +336,26 @@ def mapL {A B : Type} (f : A → B) : List A → List B
 
 -- (U2b) whether each field of a constructor's description is a lifted one (`darg` at a
 -- `ULift`, or an infinitary field at a lifted domain): `FieldLift`/`descFieldLifts`
-def descLifts : Tm → List Bool
+def descLifts : Tm → List FieldLift
   | .lam D => descLifts D
   | .darg _ S D => .cons (match S with
-      | .ulift _ _ _ => .true
-      | _ => .false) (descLifts D)
-  | .drec _ _ D => .cons .false (descLifts D)
+      | .ulift _ _ _ => .arg
+      | _ => .none) (descLifts D)
+  | .drec _ _ D => .cons .none (descLifts D)
   | .dhrec _ H _ D => .cons (match H with
-      | .ulift _ _ _ => .true
-      | _ => .false) (descLifts D)
+      | .ulift _ _ _ => .hrec
+      | _ => .none) (descLifts D)
   | _ => .nil
+def headFL : List FieldLift → FieldLift
+  | .nil => .none
+  | .cons x _ => x
+def tailFL : List FieldLift → List FieldLift
+  | .nil => .nil
+  | .cons _ xs => xs
 
 -- (U2b) the lifted fields of every constructor, from the data type's description
 -- (`darg tag (lam (ecase … D₁ … Dₙ))`)
-def descLiftsAll (D : Tm) : List (List Bool) := match D with
+def descLiftsAll (D : Tm) : List (List FieldLift) := match D with
   | .darg _ _ (.lam (.ecase _ _ ds)) => mapL (fun d => descLifts d) (tmsToList ds)
   | _ => .nil
 

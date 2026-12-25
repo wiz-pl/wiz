@@ -664,10 +664,16 @@ inductive Global where
 -- each constructor's fields: name, whether recursive, and type (over the fields before)
 inductive CField where
   | mk (name : String) (isRec : Bool) (ty tyI : Tm)
--- (21x) and each field's quantity, and whether it is implicit; (U2b) and which fields
--- the description lifted (`ULift`, read back with `down`)
+-- (U2b) how a field sits in the payload: as itself, as an `arg` lifted with `up`, or an
+-- infinitary field with a lifted domain (`fun h => f (down h)`)
+inductive FieldLift where
+  | none
+  | arg
+  | hrec
+-- (21x) and each field's quantity, and whether it is implicit; (U2b) and how the
+-- description lifted each field
 inductive Ctor where
-  | mk (name : String) (fields : List CField) (res : Tm) (qs : List Q) (impl : List Bool) (lifts : List Bool)
+  | mk (name : String) (fields : List CField) (res : Tm) (qs : List Q) (impl : List Bool) (lifts : List FieldLift)
 -- (`params`: the parameter binders as written, for a deriver: the reflection
 -- `getInductive` hands a Lean macro its `ParamView`s. Syntax, so a derived instance can
 -- re-use the types exactly; the `A11` derivers re-elaborate them.)

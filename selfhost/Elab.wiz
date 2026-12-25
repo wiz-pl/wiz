@@ -1520,7 +1520,15 @@ def inferEq (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT) : 
     let d := Cx.lvl cx;
     let A := force es1 ty;
     match checkT gs es1 cx (kid s 2) A (spKid sp 2) with
-    | .ok b _ es2 => .ok (.eq (quote d (force es2 A)) a b) (.vsort (.lnum 0)) es2
+    | .ok b _ es2 =>
+      -- (the type and sides may contain metavariables the right side solved — the
+      -- `Option ?V` of `findL k rest`: zonk them into the term, since a containing
+      -- `transp` evaluates its motive before the command-wide zonk)
+      let t : Tm := .eq (quote d (force es2 A)) a b;
+      let t' := match zonk es2 d t with
+        | .some z => z
+        | .none => t;
+      .ok t' (.vsort (.lnum 0)) es2
     | e => e
   | e => e
 -- `refl a`: `reflTy a` when `a` is a type (`EqTy a a`), else `refl A a` (`a =_A a`)
@@ -1666,9 +1674,14 @@ def inferTransp (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (sp : Option SpT
         (.pi .qz (ln 0) (ln 1) (.eq (.var 2) (.var 1) (.var 0)) .prop);
       match checkT gs es1 cx (kid s 1) motiveTy (spKid sp 1) with
       | .ok P _ es2 =>
-        let vP := eval (TCtx.env (Cx.c cx)) P;
+        -- (P is evaluated immediately for the result type and the base proof's type;
+        -- zonk it first so a meta the body solved is in its term, not only in the ES)
+        let Pz := match zonk es2 d P with
+          | .some z => z
+          | .none => P;
+        let vP := eval (TCtx.env (Cx.c cx)) Pz;
         match checkT gs es2 cx (kid s 2) (vapp (vapp vP a) (.vne (.hrefl A a) .snil)) (spKid sp 2) with
-        | .ok p _ es3 => .ok (.subst (quote d A) (quote d a) P p (quote d b) e)
+        | .ok p _ es3 => .ok (.subst (quote d A) (quote d a) Pz p (quote d b) e)
             (vapp (vapp vP b) (suspend (TCtx.env (Cx.c cx)) e)) es3
         | e => e
       | e => e
@@ -2074,7 +2087,7 @@ def inferT1Kinds : Std.StrMap InferEntry :=
                   | .ok t _ es2 => .ok t (force es2 T) es2
                   | e => e)
             | .false => match inferHead gs es cx (kid s 0) (spKid sp 0) with
-              | .ok f fty es' m => .some (appArgsNamed gs es' cx (kid s 0) f fty m (kids (kid s 1)) .nil .none .nil (argSpans sp 1))
+              | .ok f fty es' m => .some (appArgsNamed gs es' cx (kid s 0) f fty m (wrapCtorArgs gs cx (kid s 0) (kids (kid s 1))) .nil .none .nil (argSpans sp 1))
               | .err msg => .some (.err msg)),
     ("term.arrow",
         fun gs es cx s _ => match inferType gs es cx (kid s 0) with
@@ -2502,6 +2515,70 @@ def appArgsT (gs : Globals) (es : ES) (cx : Cx) (f : Tm) (fty : Val) (m : List B
 def appArgsTB (gs : Globals) (es : ES) (cx : Cx) (f : Tm) (fty : Val) (m : List BKind) (args : List Syntax) (post : List Post)
     (expected : Option Val) (pre : List Tm) (sps : List (Option SpT)) (binop : Bool) : TE :=
   appArgsGo gs es cx f fty m args post expected pre sps binop .nil
+-- the leading implicit binders of a field's type: the projection's mask after the
+-- structure/class parameters and its self binder (np + 1 entries) is the field's own
+-- binder mask (the field's leading `{…}` binders live in the field type, not in the
+-- generated projection's binders). The .pi values carry quantities but not binder kinds,
+-- so constructor applications and instance fields wrap a written argument with those
+-- implicits, as the host's `checkFun` inserts implicit lambdas.
+def dropMaskN : Nat → List BKind → List BKind
+  | .zero, xs => xs
+  | .succ _, .nil => .nil
+  | .succ k, .cons _ rest => dropMaskN k rest
+def countImplMask : List BKind → Nat
+  | .nil => 0
+  | .cons .impl rest => Nat.add 1 (countImplMask rest)
+  | _ => 0
+def indNParams (gs : Globals) (T : String) : Nat := match Globals.ind gs T with
+  | .none => 0
+  | .some info => match info with
+    | .mk np _ _ _ _ _ _ _ _ => np
+def fieldImplCount (gs : Globals) (C f : String) : Nat :=
+  match Scope.lookup (Globals.scope gs) (String.append (String.append C ".") f) with
+  | .none => 0
+  | .some i => countImplMask (dropMaskN (Nat.add 1 (indNParams gs C)) (globalMask gs i))
+def funWrapBinders : Nat → List Syntax → List Syntax
+  | .zero, acc => acc
+  | .succ k, acc => funWrapBinders k (.cons (mkNode "binder.implicit" (.cons (.atom "{")
+      (.cons (mkNull .nil) (.cons (mkNull (one (.ident "_"))) (.cons (mkNull .nil) (one (.atom "}"))))))) acc)
+def funWrap (n : Nat) (v : Syntax) : Syntax :=
+  mkNode "term.fun" (.cons (.atom "fun") (.cons (mkNull (funWrapBinders n .nil)) (.cons (.atom "=>") (one v))))
+def isImplicitFunStx (v : Syntax) : Bool := match strEq (kindOf (unparen v)) "term.fun" with
+  | .false => .false
+  | .true => match kids (kid (unparen v) 1) with
+    | .cons b _ => strEq (kindOf b) "binder.implicit"
+    | .nil => .false
+def ctorWrapArg (k : Nat) (a : Syntax) : Syntax :=
+  match Bool.and (Nat.lt 0 k) (Bool.not (isImplicitFunStx a)) with
+  | .true => funWrap k a
+  | .false => a
+def ctorWrapArgsGo : List Syntax → List Nat → List Syntax
+  | args, .nil => args
+  | .nil, _ => .nil
+  | .cons a rest, .cons k ks => .cons (ctorWrapArg k a) (ctorWrapArgsGo rest ks)
+def ctorStructName (gs : Globals) (cx : Cx) (h : Syntax) : Option String :=
+  match strEq (kindOf (unparen h)) "term.ident" with
+  | .false => .none
+  | .true => let n := identOf (unparen h);
+    match resolveNameV (Cx.sc cx) gs n with
+    | .ok i => match Nat.lt i (Cx.lvl cx) with
+      | .true => .none
+      | .false => match splitLast (globalNameOf gs (i - Cx.lvl cx)) with
+        | .some (.mk T ctor) => match Bool.and (strEq ctor "mk") (match Globals.structFields gs T with
+            | .some _ => .true
+            | .none => .false) with
+          | .true => .some T
+          | .false => .none
+        | .none => .none
+    | _ => .none
+def wrapCtorArgs (gs : Globals) (cx : Cx) (h : Syntax) (args : List Syntax) : List Syntax :=
+  match hasNamedArgs args with
+  | .true => args
+  | .false => match ctorStructName gs cx h with
+    | .none => args
+    | .some T => match Globals.structFields gs T with
+      | .none => args
+      | .some fs => ctorWrapArgsGo args (mapL (fun f => fieldImplCount gs T f) fs)
 -- the arguments of an application; with named ones, rewritten to positional first
 def appArgsNamed (gs : Globals) (es : ES) (cx : Cx) (h : Syntax) (f : Tm) (fty : Val) (m : List BKind)
     (args : List Syntax) (post : List Post) (expected : Option Val) (pre : List Tm) (sps : List (Option SpT)) : TE :=
@@ -2989,7 +3066,7 @@ def checkT0 (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) (sp0 : Op
           | .true => match builtinApp gs cx s with
             | .some (.mk n args) => checkBuiltin gs es cx n args ty
             | .none => match inferHead gs es cx (kid s 0) (spKid sp 0) with
-              | .ok f fty es1 m => appExpected gs es1 cx (kid s 0) f fty m (kids (kid s 1)) ty (argSpans sp 1)
+              | .ok f fty es1 m => appExpected gs es1 cx (kid s 0) f fty m (wrapCtorArgs gs cx (kid s 0) (kids (kid s 1))) ty (argSpans sp 1)
               | .err msg => TE.err msg
           | .false => match strEq k "term.unitVal" with
             | .true => checkUnitVal gs es cx s ty
@@ -3552,9 +3629,9 @@ def otherMember (idx res : Tm) : Bool := match idx with
     | .tag _ j => Bool.not (Nat.beq i j)
     | _ => .false
   | _ => .false
-def payloadFromFields : List Bool → Tms → Tm → Tm
+def payloadFromFields : List FieldLift → Tms → Tm → Tm
   | _, .tnil, tail => tail
-  | .cons b bs, .tcons f fs, tail => .pair (upIfT b f) (payloadFromFields bs fs tail)
+  | .cons fl fls, .tcons f fs, tail => .pair (wrapLiftTm fl f) (payloadFromFields fls fs tail)
   | .nil, .tcons f fs, tail => .pair f (payloadFromFields .nil fs tail)
 -- one branch per constructor, in the context of the method's binders (`cx3`, at depth
 -- `d + 3`): `fun rest ih => let fields; (let hyps; let cur✝; fun q =>) …`

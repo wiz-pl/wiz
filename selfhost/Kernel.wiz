@@ -1736,15 +1736,35 @@ def vNatOp2 (op : NatOp) (nb : NatB) (d : Tm) (a b : Val) : Val := match natFast
       | .some y => natNative op nb d x y
       | .none => .vnatglue op nb d (.cons b' (.cons a' .nil)) (memo (fun _ => vNatOp2Now op nb d a' b'))
     | .none => .vnatglue op nb d (.cons b' (.cons a' .nil)) (memo (fun _ => vNatOp2Now op nb d a' b'))
+-- a comparison whose argument is a neutral cannot be decided by pattern matching (every
+-- clause of `Nat.beq`/`Nat.lt` matches both arguments' constructors): unfolding the
+-- definition would only walk the literal side's unary recursion (and, when the other
+-- side is a let-bound definition, force it), so keep it as the stuck operation (the
+-- host kernel's lazy `ind` does the same)
+def natOpCmp : NatOp → Bool
+  | .nbeq => .true
+  | .nblt => .true
+  | _ => .false
+def valNeutral : Val → Bool
+  | .vne _ _ => .true
+  | .vnatfn _ _ _ _ => .true
+  | .vnatglue _ _ _ _ _ => .true
+  | _ => .false
+def natCmpStuck (op : NatOp) (a b : Val) : Bool := Bool.and (natOpCmp op) (Bool.or (valNeutral a) (valNeutral b))
+def natStuckNeutral (d : Tm) (a b : Val) : Val := match d with
+  | .const n ps ls v ty => .vne (.hconst n ps ls v ty) (.sapp (.sapp .snil a) b)
+  | _ => vapp (natDefApp d a) b
 -- the same forced (`whnf`): both arguments are computed, and the result is native or the
 -- definition's unfolding
 def vNatOp2Now (op : NatOp) (nb : NatB) (d : Tm) (a b : Val) : Val := match natFast .true op nb a b with
   | .some v => v
-  | .none => match natLitStrong nb a with
-    | .some x => match natLitStrong nb b with
-      | .some y => natNative op nb d x y
+  | .none => match natCmpStuck op a b with
+    | .true => natStuckNeutral d a b
+    | .false => match natLitStrong nb a with
+      | .some x => match natLitStrong nb b with
+        | .some y => natNative op nb d x y
+        | .none => natUnfold op nb d a b
       | .none => natUnfold op nb d a b
-    | .none => natUnfold op nb d a b
 -- the operation once it has its arguments (the arguments in `args`, the last first);
 -- literals compute, anything else is glued with its `whnf` thunk
 def vNatFnApp (op : NatOp) (nb : NatB) (d : Tm) (args : Env) : Val := match args with

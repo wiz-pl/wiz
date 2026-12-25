@@ -41,17 +41,29 @@ def ctorDesc (inline : Bool) (gs : Globals) (T : String) (ps : List String) (nid
         | .false => match elab sc H with
           | .err m => .err m
           | .ok Ht =>
+            let Hcl : Tm := closeG .false gs d Ht;
+            let Hout : Tm := closeG inline gs d Ht;
+            let k : Option Lvl := sortOf c (eval (TCtx.env c) Hcl);
+            let lifted : Bool := match k with
+              | .some k' => Bool.not (lvlEquiv k' (lsucc lv))
+              | .none => .false;
             let scB := bindAll sc binds;
             let jR : Elab := match idx with
               | .none => .ok (.lam .star)
               | .some i => match idxTm inline gs scB (d + List.length binds) (.some i) with
-                | .ok it => .ok (.lam it)
+                | .ok it => .ok (.lam (match lifted with
+                    | .true => downVar0 (d + 1) it
+                    | .false => it))
                 | e => e;
             match jR with
             | .err m => .err m
             | .ok jt => match ctorDesc inline gs T ps nidx res lv c sc d rest with
               | .err m => .err m
-              | .ok D => .ok (.dhrec (.qlit q) (closeG inline gs d Ht) jt D)
+              | .ok D => .ok (.dhrec (.qlit q) (match lifted with
+                  | .true => .ulift (match k with
+                      | .some k' => k'
+                      | .none => .lhole) (lsucc lv) Hout
+                  | .false => Hout) jt D)
       | .no => match typeOccurs T ty with
         | .true => .err positivityError
         | .false => match elab sc ty with
@@ -187,17 +199,18 @@ def payloadP (p : Tm) : Nat → Nat → Tm
   | .zero, _ => .pair p .star
   | .succ r, i => .pair (.var i) (payloadP p r (i - 1))
 -- (U2b) the same, with the lifted fields boxed (`up x`, `FieldLift.wrap`)
-def upIfT (b : Bool) (t : Tm) : Tm := match b with
-  | .true => .up t
-  | .false => t
-def payloadPL (p : Tm) : List Bool → Nat → Nat → Tm
+def wrapLiftTm (fl : FieldLift) (t : Tm) : Tm := match fl with
+  | .none => t
+  | .arg => .up t
+  | .hrec => .lam (.app (shiftTm 1 0 t) (.down (.var 0)))
+def payloadPL (p : Tm) : List FieldLift → Nat → Nat → Tm
   | .nil, .zero, _ => .pair p .star
-  | .cons b bs, .succ r, i => .pair (upIfT b (.var i)) (payloadPL p bs r (i - 1))
+  | .cons fl fls, .succ r, i => .pair (wrapLiftTm fl (.var i)) (payloadPL p fls r (i - 1))
   | _, _, _ => .pair p .star
-def liftHead : List (List Bool) → List Bool
+def liftHead : List (List FieldLift) → List FieldLift
   | .nil => .nil
   | .cons l _ => l
-def liftTail : List (List Bool) → List (List Bool)
+def liftTail : List (List FieldLift) → List (List FieldLift)
   | .nil => .nil
   | .cons _ r => r
 -- (`headB`/`tailB` are defined above with rule (b)'s binder flags; the same `List Bool`)
@@ -387,7 +400,7 @@ def tagTmB (lifted : Bool) (k i : Nat) : Tm := match lifted with
 def tagValTmB (lifted : Bool) (k i : Nat) : Val := match lifted with
   | .true => .vup (.vtag k i)
   | .false => .vtag k i
-def addCtors (T : String) (us : List String) (lv : Lvl) (ps : List String) (pts : Tms) (nidx : Nat) (I : Tm) (Tc TcI : Tm) (k : Nat) (strct : Bool) : List (List Bool) → Globals → Nat → List Syntax → Added
+def addCtors (T : String) (us : List String) (lv : Lvl) (ps : List String) (pts : Tms) (nidx : Nat) (I : Tm) (Tc TcI : Tm) (k : Nat) (strct : Bool) : List (List FieldLift) → Globals → Nat → List Syntax → Added
   | _, gs, _, .nil => .ok gs .nil
   | lifts, gs, i, .cons c cs =>
     let ls := liftHead lifts;

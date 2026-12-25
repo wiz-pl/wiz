@@ -485,18 +485,19 @@ inductive Lets where
   | mk (wrap : Tm → Tm) (cols : List Col) (recs : List Nat) (cx : Cx)
 -- (21x) a field is bound at its quantity (`T.casesOn`'s method takes it so: `letTm`), and
 -- so is a pattern variable that names it (`bindLetsT`)
-def fieldCols (np L d0 : Nat) (args : Tms) : List Bool → Cx → Nat → List Q → List CField → Lets
+def fieldCols (np L d0 : Nat) (args : Tms) : List FieldLift → Cx → Nat → List Q → List CField → Lets
   | _, cx, _, _, .nil => .mk (fun b => b) .nil .nil cx
   | lifts, cx, j, qs, .cons (.mk _ isRec A _) rest =>
     let d := d0 + j;
     let ty := nfAt d (tApps (tLams np (tLams j A)) (tmsAppend (shiftTms (d - L) args) (fvars j)));
-    -- (U2b) a lifted field is read back from the payload with `down` (`FieldLift.unwrap`)
+    -- (U2b) a lifted field is read back from the payload (`FieldLift.unwrap`)
     let raw : Tm := .fst (sndN j (.var (1 + j)));
-    let val : Tm := match headB lifts with
-      | .true => .down raw
-      | .false => raw;
+    let val : Tm := match headFL lifts with
+      | .none => raw
+      | .arg => .down raw
+      | .hrec => .lam (.app (shiftTm 1 0 raw) (.up (.var 0)));
     let env := TCtx.env (Cx.c cx);
-    match fieldCols np L d0 args (tailB lifts) (Cx.define cx "_" (eval env val) (eval env ty)) (j + 1) (tailQ qs) rest with
+    match fieldCols np L d0 args (tailFL lifts) (Cx.define cx "_" (eval env val) (eval env ty)) (j + 1) (tailQ qs) rest with
     | .mk wrap cols recs cx' => .mk (fun b => letTm (headQ qs) ty val (wrap b)) (.cons (.mk d ty ty (headQ qs)) cols) (match isRec with
         | .true => .cons d recs
         | .false => recs) cx'
