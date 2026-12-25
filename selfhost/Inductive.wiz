@@ -1352,6 +1352,13 @@ partial def force (es : ES) (v : Val) : Val := match v with
       let v0 : Val := .vglued (.hconst n ps ls' val ty) .snil (memo (fun _ => eval .nil (substIfAny ps ls' val)));
       forceWhnf es (forceSp v0 (forceSpineMeta es sp))
     | .false => forceWhnf es v
+  -- a Pi type's environment may carry solved metas even when its domain is
+  -- concrete (`HProp.Heap V = Nat → Option V`): resolve the environment, but leave the
+  -- domain alone (forcing a binder domain changes how untyped lambdas are inferred)
+  | .vpi q i j dom env cod =>
+    match envHasSolvedMeta es env with
+    | .true => .vpi q (instLvl es i) (instLvl es j) dom (forceEnv es env) cod
+    | .false => forceWhnf es v
   | .vlam _ _ => forceWhnf es v
   | _ => match valHasSolvedMeta es v with
     | .true => forceDeep es v
