@@ -860,7 +860,96 @@ partial def arrowCountTy (ty : Syntax) : Nat := match strEq (kindOf ty) "term.ar
 def prependArrows : List Syntax → Syntax → Syntax
   | .nil, ty => ty
   | .cons b rest, ty => mkNode "term.depArrow" (.cons b (.cons (.atom "→") (one (prependArrows rest ty))))
-def eqnsToMatch (stx : Syntax) : Option Syntax := match kids (kid stx 4) with
+-- (hidden result arrows) a definition's result type may be an alias that unfolds to
+-- a function type (`def Hoare.W ... := (A → HProp V) → HProp V`): the clauses may
+-- pattern-match on arguments supplied after the first syntactic arrow. Count the
+-- top-level arrows a type alias unfolds to, from the definition's own value.
+def stripTopLams (t : Tm) : Tm := match t with
+  | .lam b => stripTopLams b
+  | _ => t
+partial def countTopPis : Nat → Tm → Nat
+  | .zero, _ => 0
+  | .succ f, .pi _ _ _ _ b => Nat.add 1 (countTopPis f b)
+  | _, _ => 0
+def tyHeadName (ty : Syntax) : Option String :=
+  let s := unparen ty;
+  match strEq (kindOf s) "term.app" with
+  | .true =>
+    let h := unparen (kid s 0);
+    match strEq (kindOf h) "term.ident" with
+    | .true => .some (identOf h)
+    | .false => .none
+  | .false => match strEq (kindOf s) "term.ident" with
+    | .true => .some (identOf s)
+    | .false => match s with
+      | .ident n => .some n
+      | _ => .none
+partial def hiddenArrowCount (gs : Globals) (fuel : Nat) (ty : Syntax) : Nat :=
+  match fuel with
+  | .zero => 0
+  | .succ f =>
+    let s := unparen ty;
+    match strEq (kindOf s) "term.ident" with
+    | .true =>
+      match resolveNameV (Globals.scope gs) gs (identOf s) with
+      | .ok i => match globalTm .false gs i with
+        | .const _ _ _ v _ => countTopPis f (stripTopLams v)
+        | _ => 0
+      | _ => 0
+    | .false => match strEq (kindOf s) "term.app" with
+      | .true => match tyHeadName s with
+        | .some n => match resolveNameV (Globals.scope gs) gs n with
+          | .ok i => match globalTm .false gs i with
+            | .const _ _ _ v _ => countTopPis f (stripTopLams v)
+            | _ => 0
+          | _ => 0
+        | .none => 0
+      | .false => match s with
+        | .ident n => match resolveNameV (Globals.scope gs) gs n with
+          | .ok i => match globalTm .false gs i with
+            | .const _ _ _ v _ => countTopPis f (stripTopLams v)
+            | _ => 0
+          | _ => 0
+        | _ => 0
+partial def arrowCountTyGs (gs : Globals) (fuel : Nat) (ty : Syntax) : Nat :=
+  let s := unparen ty;
+  match strEq (kindOf s) "term.arrow" with
+  | .true => Nat.add 1 (arrowCountTyGs gs fuel (kid s 2))
+  | .false => match strEq (kindOf s) "term.depArrow" with
+    | .true => Nat.add (lenL (binderNames (kid s 0))) (arrowCountTyGs gs fuel (kid s 2))
+    | .false => hiddenArrowCount gs fuel s
+def patVarName (p : Syntax) : Option String :=
+  let s := unparen p;
+  match strEq (kindOf s) "term.ident" with
+  | .true => .some (identOf s)
+  | .false => match strEq (kindOf s) "term.hole" with
+    | .true => .some "_"
+    | .false => .none
+def wrapHiddenRhs (ps : List Syntax) (rhs : Syntax) : Option Syntax :=
+  match ps with
+  | .nil => .some rhs
+  | .cons p rest => match wrapHiddenRhs rest rhs with
+    | .none => .none
+    | .some b => match patVarName p with
+      | .none => .none
+      | .some n => .some (mkNode "term.fun" (.cons (.atom "fun")
+          (.cons (mkNull (one (.ident n))) (.cons (.atom "=>") (one b)))))
+def hiddenAlt (k : Nat) (a : Syntax) : Option Syntax :=
+  let pats := nonAtoms (kids (kid a 1));
+  let kept := takeL k pats;
+  let extra := dropL k pats;
+  match wrapHiddenRhs extra (kid a 3) with
+  | .none => .none
+  | .some rhs => .some (mkNode "match.alt" (.cons (.atom "|")
+      (.cons (mkNull kept) (.cons (.atom "=>") (one rhs)))))
+def hiddenAlts (k : Nat) : List Syntax → Option (List Syntax)
+  | .nil => .some .nil
+  | .cons a rest => match hiddenAlt k a with
+    | .none => .none
+    | .some a' => match hiddenAlts k rest with
+      | .some r => .some (.cons a' r)
+      | .none => .none
+def eqnsToMatch (gs : Globals) (stx : Syntax) : Option Syntax := match kids (kid stx 4) with
   | .cons colon (.cons ty _) =>
     let m := match kids (kid stx 5) with
       | .cons a _ => lenL (nonAtoms (kids (kid a 1)))
@@ -877,22 +966,39 @@ def eqnsToMatch (stx : Syntax) : Option Syntax := match kids (kid stx 4) with
           (.cons (mkNull (List.append bk bs))
             (.cons (mkNull (.cons colon (one res))) (.cons (.atom ":=") (one body))))))))
     | .true =>
-      let missing := Nat.sub m avail;
-      let flat := splitBinderList bk;
-      match Nat.lt (lenL flat) missing with
-      | .true => .none
-      | .false =>
-        let keepLen := Nat.sub (lenL flat) missing;
-        let kept := takeL keepLen flat;
-        let moved := dropL keepLen flat;
-        match peelArrows m 0 (prependArrows moved ty) with
+      match Nat.le m (arrowCountTyGs gs 8 ty) with
+      | .true =>
+        -- patterns past the syntactic arrows are arguments of a function type hidden
+        -- behind a definition (`Hoare.W V A`), so wrap them as lambdas instead of
+        -- moving declaration binders into the result type
+        match peelArrows avail 0 ty with
         | .fail => .none
         | .mk bs xs res =>
-          let body := mkNode "term.match" (.cons (.atom "match") (.cons (mkNull xs)
-            (.cons (.atom "with") (one (kid stx 5)))));
-          .some (mkNode "command.def" (.cons (.atom "def") (.cons (kid stx 1) (.cons (kid stx 2)
-            (.cons (mkNull (List.append kept bs))
-              (.cons (mkNull (.cons colon (one res))) (.cons (.atom ":=") (one body))))))))
+          match hiddenAlts avail (kids (kid stx 5)) with
+          | .none => .none
+          | .some alts' =>
+            let body := mkNode "term.match" (.cons (.atom "match") (.cons (mkNull xs)
+              (.cons (.atom "with") (one (mkNull alts')))));
+            .some (mkNode "command.def" (.cons (.atom "def") (.cons (kid stx 1) (.cons (kid stx 2)
+              (.cons (mkNull (List.append bk bs))
+                (.cons (mkNull (.cons colon (one res))) (.cons (.atom ":=") (one body))))))))
+      | .false =>
+        let missing := Nat.sub m avail;
+        let flat := splitBinderList bk;
+        match Nat.lt (lenL flat) missing with
+        | .true => .none
+        | .false =>
+          let keepLen := Nat.sub (lenL flat) missing;
+          let kept := takeL keepLen flat;
+          let moved := dropL keepLen flat;
+          match peelArrows m 0 (prependArrows moved ty) with
+          | .fail => .none
+          | .mk bs xs res =>
+            let body := mkNode "term.match" (.cons (.atom "match") (.cons (mkNull xs)
+              (.cons (.atom "with") (one (kid stx 5)))));
+            .some (mkNode "command.def" (.cons (.atom "def") (.cons (kid stx 1) (.cons (kid stx 2)
+              (.cons (mkNull (List.append kept bs))
+                (.cons (mkNull (.cons colon (one res))) (.cons (.atom ":=") (one body))))))))
   | _ => .none
 
 -- (a definition's `match` on its parameters is compiled with recursion; on anything else
@@ -1229,7 +1335,102 @@ def splitBinders : List Syntax → List Syntax
   | .nil => .nil
   | .cons b rest => match strEq (kindOf b) "binder.explicit" with
     | .true => List.append (splitNames b (binderNames b)) (splitBinders rest)
-    | .false => .cons b (splitBinders rest)
+    | .false => match strEq (kindOf b) "binder.implicit" with
+      -- (implicit groups are split too: `reorderStructural` permutes single-name binders
+      -- and counts explicit positions; a grouped `{A B : Type}` would otherwise keep the
+      -- structural parameter from moving, leaving a changed parameter before it un-reverted)
+      | .true => List.append (splitNames b (binderNames b)) (splitBinders rest)
+      | .false => .cons b (splitBinders rest)
+def binderIsExplicit (b : Syntax) : Bool := strEq (kindOf b) "binder.explicit"
+def countExplicitIn : List Syntax → Nat
+  | .nil => 0
+  | .cons b rest => Nat.add (match binderIsExplicit b with | .true => 1 | .false => 0) (countExplicitIn rest)
+def listIdxFrom : Nat → Nat → List Nat
+  | _, .zero => .nil
+  | i, .succ k => .cons i (listIdxFrom (i + 1) k)
+def nthNatL : List Nat → Nat → Nat
+  | .nil, _ => 0
+  | .cons x rest, .zero => x
+  | .cons _ rest, .succ k => nthNatL rest k
+def dropNthNat : Nat → List Nat → List Nat
+  | _, .nil => .nil
+  | .zero, .cons _ rest => rest
+  | .succ k, .cons x rest => .cons x (dropNthNat k rest)
+def insertNatAt : Nat → Nat → List Nat → List Nat
+  | x, .zero, xs => .cons x xs
+  | x, .succ k, .nil => .cons x .nil
+  | x, .succ k, .cons y rest => .cons y (insertNatAt x k rest)
+def moveOrderList (n i j : Nat) : List Nat :=
+  let all := listIdxFrom 0 n;
+  insertNatAt (nthNatL all i) j (dropNthNat i all)
+def filterExplicitOrder (bs : List Syntax) : List Nat → List Nat
+  | .nil => .nil
+  | .cons k rest => match binderIsExplicit (nthSyn bs k) with
+    | .true => .cons k (filterExplicitOrder bs rest)
+    | .false => filterExplicitOrder bs rest
+def explicitPositions (bs : List Syntax) : List Nat → List Nat
+  | .nil => .nil
+  | .cons k rest => .cons (countExplicitIn (takeL k bs)) (explicitPositions bs rest)
+def namesAt (params : List String) : List Nat → List String
+  | .nil => .nil
+  | .cons k rest => .cons (nthName params k) (namesAt params rest)
+def lastDepGo (ty : Syntax) (i j acc : Nat) : List String → Nat
+  | .nil => acc
+  | .cons x rest =>
+    let acc' := match Bool.and (Nat.lt j i) (mentionsIdent x ty) with
+      | .true => Nat.add j 1
+      | .false => acc;
+    lastDepGo ty i (j + 1) acc' rest
+def movedIndex (i j oi : Nat) : Nat := match Nat.lt oi i with
+  | .true => match Nat.lt oi j with
+    | .true => oi
+    | .false => Nat.add oi 1
+  | .false => oi
+def earlierColsAfter (params : List String) (scruts : List Syntax) (i j : Nat) : Bool :=
+  match scruts with
+  | .nil => .true
+  | .cons s rest => match indexOfName params (identOf s) 0 with
+    | .none => .false
+    | .some oi => match Nat.beq oi i with
+      | .true => earlierColsAfter params rest i j
+      | .false => match Nat.lt j (movedIndex i j oi) with
+        | .true => earlierColsAfter params rest i j
+        | .false => .false
+mutual
+def permCallsP (f g : String) (nAll nExp : Nat) (ordAll newExp : List Nat) (s : Syntax) : Syntax := match s with
+  | .node k args =>
+    let s' : Syntax := .node k (permCallsArgsP f g nAll nExp ordAll newExp args);
+    match Bool.and (strEq k "term.app") (strEq (recHeadName (kid s' 0)) f) with
+    | .true =>
+      let raw := nonAtoms (kids (kid s' 1));
+      let atF := strEq (kindOf (kid s' 0)) "term.explicit";
+      match atF with
+      | .true => match Nat.beq (lenL raw) nAll with
+        | .true => mkNode "term.app" (.cons (mkNode "term.explicit" (.cons (.atom "@") (one (.ident g))))
+            (one (mkNull (mapL (fun k => nthSyn raw k) ordAll))))
+        | .false => s'
+      | .false => match Nat.beq (lenL raw) nExp with
+        | .true => mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident g)))
+            (one (mkNull (mapL (fun k => nthSyn raw k) newExp))))
+        | .false => s'
+    | .false => s'
+  | s => s
+def permCallsArgsP (f g : String) (nAll nExp : Nat) (ordAll newExp : List Nat) : SyntaxF .false → SyntaxF .false
+  | .nil => .nil
+  | .cons s rest => .cons (permCallsP f g nAll nExp ordAll newExp s) (permCallsArgsP f g nAll nExp ordAll newExp rest)
+end
+def permAltsP (f g : String) (nAll nExp : Nat) (ordAll newExp : List Nat) : List Syntax → List Syntax
+  | .nil => .nil
+  | .cons a rest => .cons (setKid a 3 (permCallsP f g nAll nExp ordAll newExp (kid a 3))) (permAltsP f g nAll nExp ordAll newExp rest)
+def minScrutIdxBefore (params : List String) (i : Nat) : List Syntax → Option Nat
+  | .nil => .none
+  | .cons s rest => match indexOfName params (identOf s) 0 with
+    | .none => minScrutIdxBefore params i rest
+    | .some idx => match Nat.lt idx i with
+      | .false => minScrutIdxBefore params i rest
+      | .true => match minScrutIdxBefore params i rest with
+        | .none => .some idx
+        | .some m => .some (match Nat.lt idx m with | .true => idx | .false => m)
 def reorderStructural (gs : Globals) (stx0 : Syntax) : Reorder := match kid stx0 1 with
   | .ident f =>
     let stx := setKid stx0 3 (mkNull (splitBinders (kids (kid stx0 3))));
@@ -1240,31 +1441,40 @@ def reorderStructural (gs : Globals) (stx0 : Syntax) : Reorder := match kid stx0
     let alts := kids (kid body 3);
     let scruts := nonAtoms (kids (kid body 1));
     let useInd := match Scope.lookup (Globals.scope gs) f with
-      | .some _ => Bool.false
+      | .some _ => .false
       | .none => clausesMention f (clausesOf alts);
-    match Bool.and useInd (singleExplicit bs) with
+    match Bool.and useInd (Nat.beq n (lenL bs)) with
     | .false => .no
     | .true => match structuralCol (clausesOf alts) (lenL scruts) 0 with
       | .none => .no
       | .some k => match indexOfName params (identOf (nthSyn scruts k)) 0 with
         | .none => .no
-        | .some i => match i with
-          | .zero => .no
-          | .succ _ => match mentionsAny (takeL i params) (match binderType (nthSyn bs i) with
-              | .some t => t
-              | .none => .missing) with
-            | .true => .no
-            | .false =>
-              let g := String.append f "✝s";
-              let alts' := permAlts f g n i alts;
-              match clausesMention f (clausesOf alts') with
-              | .true => .no
-              | .false =>
-                let helper := setKid (setKid (setKid stx 1 (.ident g)) 3 (mkNull (moveFront bs i)))
-                  6 (setKid body 3 (mkNull alts'));
-                let call := mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident g)))
-                  (one (mkNull (moveFront (identsOf params) i))));
-                .yes helper (setKid stx 6 call)
+        | .some i => match binderType (nthSyn bs i) with
+          | .none => .no
+          | .some ty => match minScrutIdxBefore params i scruts with
+            | .none => .no
+            | .some target => match Nat.le (lastDepGo ty i 0 0 params) target with
+              | .false => .no
+              | .true => match Nat.lt target i with
+                | .false => .no
+                | .true =>
+                  let ord := moveOrderList n i target;
+                  let bsNew := mapL (fun idx => nthSyn bs idx) ord;
+                  let explicitOld := filterExplicitOrder bs ord;
+                  let newExp := explicitPositions bs explicitOld;
+                  let nAll := n;
+                  let nExp := countExplicitIn bs;
+                  let alts' := permAltsP f (String.append f "✝s") nAll nExp ord newExp alts;
+                  match clausesMention f (clausesOf alts') with
+                  | .true => .no
+                  | .false =>
+                    let g := String.append f "✝s";
+                    let helper := setKid (setKid (setKid stx 1 (.ident g)) 3 (mkNull bsNew))
+                      6 (setKid body 3 (mkNull alts'));
+                    let callArgs := identsOf (namesAt params explicitOld);
+                    let call := mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident g)))
+                      (one (mkNull callArgs)));
+                    .yes helper (setKid stx 6 call)
   | _ => .no
 def withDefault (gs : Globals) (stx : Syntax) : Step := match reorderStructural gs stx with
   | .yes helper main => match matchDefCmd gs helper with
@@ -2102,7 +2312,7 @@ def rcErrPrefix (s : String) : Bool := match s with
 def rcAddOne (gs : Globals) (stx : Syntax) (T : String) (withIH : Bool) : Globals :=
   match rcDefCmd T stx withIH with
   | .none => gs
-  | .some cmd => match eqnsToMatch cmd with
+  | .some cmd => match eqnsToMatch gs cmd with
     | .none => gs
     | .some d => match withDefault gs d with
       | .mk l gs1 => match rcErrPrefix l with
@@ -2151,7 +2361,7 @@ def defStep (gs : Globals) (stx : Syntax) (sp : Option SpT) : Step := match strE
     | .false => match strEq (kindOf stx) "command.defEqns" with
       | .true => match copatternDef gs stx with
         | .some st => st
-        | .none => match eqnsToMatch stx with
+        | .none => match eqnsToMatch gs stx with
           | .some d => withDefault gs d
           | .none => errStep gs "equations need a function type"
       | .false => match strEq (kindOf stx) "command.printAxioms" with

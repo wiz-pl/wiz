@@ -2,7 +2,7 @@
   "format": "wizc-seed/1",
   "note": "The chain seed inputs, pinned by scripts/check-wizc-release.sh (R2). self.wiz is the assembled toolchain source; the rest are its checked-in inputs. seed.c is an output of the Lean host, not an input: the behavioural gate checks the packed wizc itself. Regenerate with --write-pin --seed DIR and review the diff.",
   "files": [
-    {"path": "self.wiz", "from": "seed", "sha256": "970484e045520e6d553951c986bd16aeb5b7462f050c9fc8fdb7c57f100eeea9"},
+    {"path": "self.wiz", "from": "seed", "sha256": "ffb575f85853e7b086bc45177c6f85fe05ceecb99023d532e00e6710638dda27"},
     {"path": "selfhost/Tables.wiz", "from": "checkout", "sha256": "0dd5822fef01bf03fe40d8dfd019f61d705ced7293ae565401ddf2baf3d9d765"},
     {"path": "selfhost/rt.c", "from": "checkout", "sha256": "19a121885a0b648de8165129dcaa34fdb3a7a025dc8a28c00a69a402a83efd52"},
     {"path": "selfhost/rt.h", "from": "checkout", "sha256": "99e08d8934a3e175cce5d50d64139d2e85a757f5eace19a797e0787c5b7575a9"},

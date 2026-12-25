@@ -77,7 +77,11 @@ partial def replaceSubGo (target : Tm) (varIdx : Nat) (depth : Nat) (t : Tm) : T
   | .true => .var (varIdx + depth)
   | .false => match t with
     | .var _ => t
-    | t => tmMapChildren (fun inc child => replaceSubGo target varIdx (depth + inc) child) t
+    | t => match metaHead t 0 with
+      -- (a metavariable applied to its context: its spine arguments stay the context
+      -- variables, not a refined branch constructor, or the hole stops being a pattern)
+      | .mk _ _ => t
+      | .none => tmMapChildren (fun inc child => replaceSubGo target varIdx (depth + inc) child) t
 def applyScrRefs (d : Nat) (g : Tm) : List ScrRef → Tm
   | .nil => g
   | .cons (.mk t db) rest =>
@@ -3725,7 +3729,7 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
     let d := Cx.lvl cx3 - 3;
     let d0 := d + 5;
     -- `rest` and `ih`: the convoy's motive at this constructor's tag
-    let bt := whnf (eval (.cons (tagValTmB lifted nc i) (TCtx.env (Cx.c cx3))) MT);
+    let bt := whnf (eval (.cons (.vtag nc i) (TCtx.env (Cx.c cx3))) MT);
     let cx5 := match bt with
       | .vpi _ _ _ restTy e1 c1 =>
         let cx4 := Cx.bind cx3 "rest✝" restTy;
@@ -3739,7 +3743,7 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
     let MBi := eval (.cons .vtt (.cons (fresh d) (dropEnv (3 + b) (TCtx.env (Cx.c cx3))))) MB;
     -- the method's result type at this constructor (the host's `mt`): the branch's goal
     -- when the outer goal depends on the scrutinee (a dependent case analysis)
-    let mtB := instPis (whnf (eval (.cons (tagValTmB lifted nc i) (TCtx.env (Cx.c cx3))) MT))
+    let mtB := instPis (whnf (eval (.cons (.vtag nc i) (TCtx.env (Cx.c cx3))) MT))
       (.cons (fresh (Cx.lvl cx3)) (.cons .vtt .nil));
     match col with
     | .mk L _ _ _ => match fieldCols np L d0 args ls cx5 0 qs fs with
@@ -4710,6 +4714,15 @@ end
 -- bind `n` parameter types (a Π type's), then the rest
 inductive Peeled where
   | mk (c : TCtx) (rest : Val)
+-- the sort of a Pi telescope over the last `k` bound types in a context, ending in the
+-- type of sort `acc`: `imax` over the components from the innermost outwards (the
+-- reverted parameters of a match's motive, which the motive body binds again)
+def limaxFoldEnv (c : TCtx) (acc : Lvl) : Nat → Env → Option Lvl
+  | .zero, _ => .some acc
+  | .succ k, .nil => .some acc
+  | .succ k, .cons ty rest => match sortOf c ty with
+    | .some s => limaxFoldEnv c (.limax s acc) k rest
+    | .none => .none
 def peelCtx : Nat → TCtx → Val → Peeled
   | .zero, c, v => .mk c v
   | .succ k, c, v => match whnf v with
@@ -4929,15 +4942,17 @@ def matchDefCmd (gs : Globals) (stx : Syntax) : Step := match kid stx 1 with
               | .some RE =>
                 let tyT := sortTy (piTeleQ pqs pts RE);
                 let sc := bindAll (Globals.scope gs) params;
+                let cls := clausesOf (kids (kid body 3));
+                -- the structural parameter: the leftmost one a clause splits
+                let p := match structuralCol cls (lenL cols) 0 with
+                  | .some k => colLvl (nthCol cols k)
+                  | .none => 0;
                 match peelCtx n empty (eval .nil tyT) with
                   | .mk c Rv => match sortOf c Rv with
                     | .none => errStep gs "the result is not a type"
-                    | .some v =>
-                        let cls := clausesOf (kids (kid body 3));
-                        -- the structural parameter: the leftmost one a clause splits
-                        let p := match structuralCol cls (lenL cols) 0 with
-                          | .some k => colLvl (nthCol cols k)
-                          | .none => 0;
+                    | .some vR => match limaxFoldEnv c vR (Nat.sub n (p + 1)) (TCtx.types c) with
+                      | .none => errStep gs "the result is not a type"
+                      | .some v =>
                         let R := RE;
                         let mc := MatchCtx.mk f params p n v R R pts pts (declParamMask stx) (mapL colLvl cols) pqs;
                         let cxP := bindParams (Cx.mk empty (Globals.scope gs) .nil) 0 params pts;
