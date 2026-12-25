@@ -1422,6 +1422,52 @@ end
 def permAltsP (f g : String) (nAll nExp : Nat) (ordAll newExp : List Nat) : List Syntax → List Syntax
   | .nil => .nil
   | .cons a rest => .cons (setKid a 3 (permCallsP f g nAll nExp ordAll newExp (kid a 3))) (permAltsP f g nAll nExp ordAll newExp rest)
+-- Does a recursive call argument differ from the parameter variable of the same name?
+def sameParamArg (p : String) (a : Syntax) : Bool :=
+  let s := unparen a;
+  match strEq (kindOf s) "term.ident" with
+  | .true => strEq (identOf s) p
+  | .false => match s with
+    | .ident n => strEq n p
+    | _ => .false
+def changedArgsBefore (params : List String) (lim : Nat) (idxs : List Nat) (args : List Syntax) : Bool :=
+  match idxs, args with
+  | .nil, _ => .false
+  | _, .nil => .false
+  | .cons k ks, .cons a as =>
+    Bool.or (match Nat.lt k lim with
+      | .true => Bool.not (sameParamArg (nthName params k) a)
+      | .false => .false)
+      (changedArgsBefore params lim ks as)
+mutual
+-- does any recursive call in `s` change a parameter before `lim`?
+def changedCallScan (f : String) (params : List String) (lim nAll nExp : Nat) (expIdx allIdx : List Nat) (s : Syntax) : Bool :=
+  match s with
+  | .node k args =>
+    let here : Bool := match Bool.and (strEq k "term.app") (strEq (recHeadName (kid s 0)) f) with
+      | .true =>
+        let raw := nonAtoms (kids (kid s 1));
+        match strEq (kindOf (kid s 0)) "term.explicit" with
+        | .true => match Nat.beq (lenL raw) nAll with
+          | .true => changedArgsBefore params lim allIdx raw
+          | .false => .false
+        | .false => match Nat.beq (lenL raw) nExp with
+          | .true => changedArgsBefore params lim expIdx raw
+          | .false => .false
+      | .false => .false;
+    match here with
+    | .true => .true
+    | .false => changedCallArgs f params lim nAll nExp expIdx allIdx args
+  | _ => .false
+def changedCallArgs (f : String) (params : List String) (lim nAll nExp : Nat) (expIdx allIdx : List Nat) : SyntaxF .false → Bool
+  | .nil => .false
+  | .cons s rest => Bool.or (changedCallScan f params lim nAll nExp expIdx allIdx s)
+      (changedCallArgs f params lim nAll nExp expIdx allIdx rest)
+end
+def altsChangeBefore (f : String) (params : List String) (lim nAll nExp : Nat) (expIdx allIdx : List Nat) : List Syntax → Bool
+  | .nil => .false
+  | .cons a rest => Bool.or (changedCallScan f params lim nAll nExp expIdx allIdx (kid a 3))
+      (altsChangeBefore f params lim nAll nExp expIdx allIdx rest)
 -- the position right after the last implicit/instance binder before `i` (those stay
 -- fixed before the structural parameter, so a changed hidden argument is still rejected)
 def lastHiddenGo (i j acc : Nat) : List Syntax → Nat
@@ -1452,33 +1498,43 @@ def reorderStructural (gs : Globals) (stx0 : Syntax) : Reorder := match kid stx0
         | .some i => match binderType (nthSyn bs i) with
           | .none => .no
           | .some ty =>
-            let dep := lastDepGo ty i 0 0 params;
-            let hidden := lastHiddenGo i 0 0 bs;
-            let target := match Nat.le dep hidden with
-              | .true => hidden
-              | .false => dep;
-            match Nat.lt target i with
+            let nAll := n;
+            let nExp := countExplicitIn bs;
+            let allIdx := listIdxFrom 0 n;
+            let expIdx := filterExplicitOrder bs allIdx;
+            -- only reorder when a recursive call changes a parameter before the
+            -- structural one: otherwise the reordering generalizes the whole fixed
+            -- prefix in every branch (quadratic on generated recursors)
+            match altsChangeBefore f params i nAll nExp expIdx allIdx alts with
             | .false => .no
-            | .true => match earlierColsAfter params scruts i target with
+            | .true =>
+              let dep := lastDepGo ty i 0 0 params;
+              let hidden := lastHiddenGo i 0 0 bs;
+              let target := match Nat.le dep hidden with
+                | .true => hidden
+                | .false => dep;
+              match Nat.lt target i with
               | .false => .no
-              | .true =>
-                let ord := moveOrderList n i target;
-                let bsNew := mapL (fun idx => nthSyn bs idx) ord;
-                let explicitOld := filterExplicitOrder bs ord;
-                let newExp := explicitPositions bs explicitOld;
-                let nAll := n;
-                let nExp := countExplicitIn bs;
-                let alts' := permAltsP f (String.append f "✝s") nAll nExp ord newExp alts;
-                match clausesMention f (clausesOf alts') with
+              | .true => match altsChangeBefore f params target nAll nExp expIdx allIdx alts with
                 | .true => .no
-                | .false =>
-                  let g := String.append f "✝s";
-                  let helper := setKid (setKid (setKid stx 1 (.ident g)) 3 (mkNull bsNew))
-                    6 (setKid body 3 (mkNull alts'));
-                  let callArgs := identsOf (namesAt params explicitOld);
-                  let call := mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident g)))
-                    (one (mkNull callArgs)));
-                  .yes helper (setKid stx 6 call)
+                | .false => match earlierColsAfter params scruts i target with
+                  | .false => .no
+                  | .true =>
+                    let ord := moveOrderList n i target;
+                    let bsNew := mapL (fun idx => nthSyn bs idx) ord;
+                    let explicitOld := filterExplicitOrder bs ord;
+                    let newExp := explicitPositions bs explicitOld;
+                    let alts' := permAltsP f (String.append f "✝s") nAll nExp ord newExp alts;
+                    match clausesMention f (clausesOf alts') with
+                    | .true => .no
+                    | .false =>
+                      let g := String.append f "✝s";
+                      let helper := setKid (setKid (setKid stx 1 (.ident g)) 3 (mkNull bsNew))
+                        6 (setKid body 3 (mkNull alts'));
+                      let callArgs := identsOf (namesAt params explicitOld);
+                      let call := mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident g)))
+                        (one (mkNull callArgs)));
+                      .yes helper (setKid stx 6 call)
   | _ => .no
 def withDefault (gs : Globals) (stx : Syntax) : Step := match reorderStructural gs stx with
   | .yes helper main => match matchDefCmd gs helper with

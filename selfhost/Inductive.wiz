@@ -1184,9 +1184,19 @@ partial def force (es : ES) (v : Val) : Val := match v with
   | .vulift k l a => match valHasSolvedMeta es a with
     | .true => .vulift k l (force es a)
     | .false => v
-  | .vne h sp => match spineHasSolvedMeta es sp with
-    | .true => .vne h (forceSpineMeta es sp)
-    | .false => forceWhnf es v
+  | .vne h sp =>
+    let sp' := match spineHasSolvedMeta es sp with
+      | .true => forceSpineMeta es sp
+      | .false => sp;
+    match h with
+    | .haxiom n _ => match metaId n with
+      | .some i => match ES.get es i with
+        | .mk k (.some sol) _ _ => match applyMetaSpine k sol sp' with
+          | .some v1 => force es v1
+          | .none => .vne h sp'
+        | _ => .vne h sp'
+      | .none => .vne h sp'
+    | _ => .vne h sp'
   -- (a registered operation's stored arguments may contain solved metavariables:
   -- `Nat.add c ?a` with `?a := a`; resolve them before computing the definition, or its
   -- unfolding carries the raw `?a` inside an elimination the unifier compares with
