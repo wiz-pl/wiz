@@ -3024,7 +3024,15 @@ def termMatch (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) : TE :=
       | .some v =>
         let mc := MatchCtx.mk "" .nil 0 d v R R .tnil .tnil .nil .nil .nil;
         match compileM gs mc es1 cx' ty cols .false .nil (clausesOf (kids (kid s 3))) with
-        | .ok t es2 => .ok (wrap t) ty es2
+        | .ok t es2 =>
+          -- (a match checked against a metavariable records the meta in its motive and
+          -- method terms; once the branches solve it, zonk the compiled term so a later
+          -- conversion/unification sees the solution, not the raw hole)
+          let full := wrap t;
+          let full' := match zonk es2 d0 full with
+            | .some z => z
+            | .none => full;
+          .ok full' ty es2
         | .err m => .err m
     | .false =>
       let ty' := eval (TCtx.env (Cx.c cx')) goalTm;
@@ -3034,7 +3042,15 @@ def termMatch (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) : TE :=
         let R := goalTm;
         let mc := MatchCtx.mk "" .nil 0 d v R R .tnil .tnil .nil .nil .nil;
         match compileM gs mc es1 cx' ty' cols .false .nil (clausesOf (kids (kid s 3))) with
-        | .ok t es2 => .ok (wrap t) ty es2
+        | .ok t es2 =>
+          -- (a match checked against a metavariable records the meta in its motive and
+          -- method terms; once the branches solve it, zonk the compiled term so a later
+          -- conversion/unification sees the solution, not the raw hole)
+          let full := wrap t;
+          let full' := match zonk es2 d0 full with
+            | .some z => z
+            | .none => full;
+          .ok full' ty es2
         | .err m => .err m
 def scrutLets (gs : Globals) (es : ES) (cx : Cx) : List Syntax → SL
   | .nil => .ok cx .nil (fun b => b) es .nil
