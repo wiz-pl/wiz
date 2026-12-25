@@ -1085,6 +1085,9 @@ partial def valHasSolvedMeta (es : ES) (v : Val) : Bool := match v with
   | .vnu _ I D i sz => Bool.or (valHasSolvedMeta es I) (Bool.or (valHasSolvedMeta es D) (Bool.or (valHasSolvedMeta es i) (valHasSolvedMeta es sz)))
   | .vscofix _ I D A f sz i a => Bool.or (valHasSolvedMeta es I) (Bool.or (valHasSolvedMeta es D) (Bool.or (valHasSolvedMeta es A) (Bool.or (valHasSolvedMeta es f) (Bool.or (valHasSolvedMeta es sz) (Bool.or (valHasSolvedMeta es i) (valHasSolvedMeta es a))))))
   | .vcoit _ I D S st i s => Bool.or (valHasSolvedMeta es I) (Bool.or (valHasSolvedMeta es D) (Bool.or (valHasSolvedMeta es S) (Bool.or (valHasSolvedMeta es st) (Bool.or (valHasSolvedMeta es i) (valHasSolvedMeta es s)))))
+  | .vlam env _ => envHasSolvedMeta es env
+  | .vpi _ _ _ dom env _ => Bool.or (valHasSolvedMeta es dom) (envHasSolvedMeta es env)
+  | .vsigma _ _ _ fst env _ => Bool.or (valHasSolvedMeta es fst) (envHasSolvedMeta es env)
   | .vnatglue _ _ _ args _ => envHasSolvedMeta es args
   | _ => .false
 partial def envHasSolvedMeta (es : ES) : Env → Bool
@@ -1095,16 +1098,27 @@ partial def spineHasSolvedMeta (es : ES) : Spine → Bool
   | .sapp sp a => Bool.or (spineHasSolvedMeta es sp) (valHasSolvedMeta es a)
   | .sfst sp => spineHasSolvedMeta es sp
   | .ssnd sp => spineHasSolvedMeta es sp
-  | .secase sp _ _ _ => spineHasSolvedMeta es sp
-  | .ssplit sp _ _ _ _ => spineHasSolvedMeta es sp
-  | .sabsurd sp _ => spineHasSolvedMeta es sp
-  | .sdelim sp _ _ _ _ _ _ => spineHasSolvedMeta es sp
-  | .sind sp _ _ _ _ _ _ _ => spineHasSolvedMeta es sp
-  | .ssfix sp _ _ _ _ _ _ _ _ => spineHasSolvedMeta es sp
-  | .sscase sp _ _ _ _ _ _ _ _ _ => spineHasSolvedMeta es sp
+  | .secase sp env _ _ => Bool.or (spineHasSolvedMeta es sp) (envHasSolvedMeta es env)
+  | .ssplit sp env _ _ _ => Bool.or (spineHasSolvedMeta es sp) (envHasSolvedMeta es env)
+  | .sabsurd sp m => Bool.or (spineHasSolvedMeta es sp) (valHasSolvedMeta es m)
+  | .sdelim sp _ P a b c d => Bool.or (spineHasSolvedMeta es sp)
+      (Bool.or (valHasSolvedMeta es P) (Bool.or (valHasSolvedMeta es a) (Bool.or (valHasSolvedMeta es b)
+        (Bool.or (valHasSolvedMeta es c) (valHasSolvedMeta es d)))))
+  | .sind sp _ I D _ P m i => Bool.or (spineHasSolvedMeta es sp)
+      (Bool.or (valHasSolvedMeta es I) (Bool.or (valHasSolvedMeta es D)
+        (Bool.or (valHasSolvedMeta es P) (Bool.or (valHasSolvedMeta es m) (valHasSolvedMeta es i)))))
+  | .ssfix sp _ I D _ P f s i => Bool.or (spineHasSolvedMeta es sp)
+      (Bool.or (valHasSolvedMeta es I) (Bool.or (valHasSolvedMeta es D)
+        (Bool.or (valHasSolvedMeta es P) (Bool.or (valHasSolvedMeta es f)
+          (Bool.or (valHasSolvedMeta es s) (valHasSolvedMeta es i))))))
+  | .sscase sp _ _ I D _ P m s i => Bool.or (spineHasSolvedMeta es sp)
+      (Bool.or (valHasSolvedMeta es I) (Bool.or (valHasSolvedMeta es D)
+        (Bool.or (valHasSolvedMeta es P) (Bool.or (valHasSolvedMeta es m)
+          (Bool.or (valHasSolvedMeta es s) (valHasSolvedMeta es i))))))
   | .sout sp => spineHasSolvedMeta es sp
   | .sdown sp => spineHasSolvedMeta es sp
-  | .ssigq sp _ _ _ _ _ => spineHasSolvedMeta es sp
+  | .ssigq sp _ _ A env _ => Bool.or (spineHasSolvedMeta es sp)
+      (Bool.or (valHasSolvedMeta es A) (envHasSolvedMeta es env))
 end
 -- the declared type of a constant is a type former when, after its Π binders, it is a
 -- sort: forcing such a head with resolved spine arguments is unnecessary and changes the
@@ -1157,13 +1171,11 @@ partial def forceMeta (es : ES) (v : Val) : Val := match v with
   | _ => v
 partial def forceSpineMeta (es : ES) : Spine → Spine
   | .snil => .snil
-  | .sapp sp a => .sapp (forceSpineMeta es sp) (match valHasSolvedMeta es a with
-      | .true => force es a
-      | .false => a)
+  | .sapp sp a => .sapp (forceSpineMeta es sp) (forceV es a)
   | .sfst sp => .sfst (forceSpineMeta es sp)
   | .ssnd sp => .ssnd (forceSpineMeta es sp)
-  | .secase sp env m bs => .secase (forceSpineMeta es sp) env m bs
-  | .ssplit sp env q m b => .ssplit (forceSpineMeta es sp) env q m b
+  | .secase sp env m bs => .secase (forceSpineMeta es sp) (forceEnv es env) m bs
+  | .ssplit sp env q m b => .ssplit (forceSpineMeta es sp) (forceEnv es env) q m b
   | .sabsurd sp m => .sabsurd (forceSpineMeta es sp) (forceV es m)
   | .sdelim sp v P a b c d => .sdelim (forceSpineMeta es sp) v (forceV es P) (forceV es a) (forceV es b) (forceV es c) (forceV es d)
   | .sind sp l I D v P m i => .sind (forceSpineMeta es sp) l (forceV es I) (forceV es D) v (forceV es P) (forceV es m) (forceV es i)
@@ -1171,26 +1183,97 @@ partial def forceSpineMeta (es : ES) : Spine → Spine
   | .sscase sp l q I D v P m s i => .sscase (forceSpineMeta es sp) l q (forceV es I) (forceV es D) v (forceV es P) (forceV es m) (forceV es s) (forceV es i)
   | .sout sp => .sout (forceSpineMeta es sp)
   | .sdown sp => .sdown (forceSpineMeta es sp)
-  | .ssigq sp i j A env B => .ssigq (forceSpineMeta es sp) i j (forceV es A) env B
+  | .ssigq sp i j A env B => .ssigq (forceSpineMeta es sp) i j (forceV es A) (forceEnv es env) B
+partial def forceEnv (es : ES) : Env → Env
+  | .nil => .nil
+  | .cons a rest => .cons (forceV es a) (forceEnv es rest)
 partial def forceV (es : ES) (v : Val) : Val := match valHasSolvedMeta es v with
-  | .true => force es v
+  | .true => forceDeep es v
   | .false => v
+partial def forceDeep (es : ES) (v : Val) : Val := match v with
+  | .vlam env body => .vlam (forceEnv es env) body
+  | .vpi q i j dom env cod =>
+    .vpi q (instLvl es i) (instLvl es j) (forceV es dom) (forceEnv es env) cod
+  | .vsigma q i j fst env snd =>
+    .vsigma q (instLvl es i) (instLvl es j) (forceV es fst) (forceEnv es env) snd
+  | .vcon x => .vcon (forceV es x)
+  | .vpair a b => .vpair (forceV es a) (forceV es b)
+  | .vup a => .vup (forceV es a)
+  | .vcocon x => .vcocon (forceV es x)
+  | .vulift k l a => .vulift k l (forceV es a)
+  | .vdesc l I => .vdesc l (forceV es I)
+  | .vdret i => .vdret (forceV es i)
+  | .vdarg q S E => .vdarg (forceV es q) (forceV es S) (forceV es E)
+  | .vdrec q j E => .vdrec (forceV es q) (forceV es j) (forceV es E)
+  | .vdhrec q H j E => .vdhrec (forceV es q) (forceV es H) (forceV es j) (forceV es E)
+  | .vszSuc s => .vszSuc (forceV es s)
+  | .vsizeLt s => .vsizeLt (forceV es s)
+  | .vmu l I D i sz => .vmu l (forceV es I) (forceV es D) (forceV es i) (forceV es sz)
+  | .vnu l I D i sz => .vnu l (forceV es I) (forceV es D) (forceV es i) (forceV es sz)
+  | .vne h sp =>
+    let sp' := match spineHasSolvedMeta es sp with
+      | .true => forceSpineMeta es sp
+      | .false => sp;
+    match h with
+    | .haxiom n _ => match metaId n with
+      | .some i => match ES.get es i with
+        | .mk k (.some sol) _ _ => match applyMetaSpine k sol sp' with
+          | .some v1 => forceDeep es v1
+          | .none => .vne h sp'
+        | _ => .vne h sp'
+      | .none => .vne h sp'
+    | .heq A a b => match Bool.or (Bool.or (valHasSolvedMeta es A) (valHasSolvedMeta es a)) (valHasSolvedMeta es b) with
+      | .false => .vne h sp'
+      | .true =>
+        let A' := forceV es A;
+        let a' := forceV es a;
+        let b' := forceV es b;
+        match sp' with
+        | .snil => vEq A' a' b'
+        | _ => .vne (.heq A' a' b') sp'
+    | .heqTy A B => match Bool.or (valHasSolvedMeta es A) (valHasSolvedMeta es B) with
+      | .false => .vne h sp'
+      | .true =>
+        let A' := forceV es A;
+        let B' := forceV es B;
+        match sp' with
+        | .snil => vEqType A' B'
+        | _ => .vne (.heqTy A' B') sp'
+    | .hcast A B e t => match Bool.or (valHasSolvedMeta es A) (Bool.or (valHasSolvedMeta es B)
+        (Bool.or (valHasSolvedMeta es e) (valHasSolvedMeta es t))) with
+      | .false => .vne h sp'
+      | .true =>
+        let c := vCast (forceV es A) (forceV es B) (forceV es e) (forceV es t);
+        match sp' with
+        | .snil => c
+        | _ => forceSp c sp'
+    | _ => .vne h sp'
+  | .vglued (.hconst n ps ls val ty) sp _ =>
+    let ls' := instLvls es ls;
+    match Bool.and (spineHasSolvedMeta es sp) (Bool.not (tyIsTypeFormer ty)) with
+    | .true =>
+      let v0 : Val := .vglued (.hconst n ps ls' val ty) .snil (memo (fun _ => eval .nil (substIfAny ps ls' val)));
+      forceWhnf es (forceSp v0 (forceSpineMeta es sp))
+    | .false => match lvlsEq ls ls' with
+      | .true => v
+      | .false => .vglued (.hconst n ps ls' val ty) sp (memo (fun _ => eval .nil (substIfAny ps ls' val)))
+  | _ => v
 partial def force (es : ES) (v : Val) : Val := match v with
   -- a constructor value may carry a solved metavariable in its fields
   | .vcon x => match valHasSolvedMeta es x with
-    | .true => .vcon (force es x)
+    | .true => .vcon (forceDeep es x)
     | .false => v
   | .vpair a b => match valHasSolvedMeta es v with
-    | .true => .vpair (force es a) (force es b)
+    | .true => .vpair (forceDeep es a) (forceDeep es b)
     | .false => v
   | .vup a => match valHasSolvedMeta es a with
-    | .true => .vup (force es a)
+    | .true => .vup (forceDeep es a)
     | .false => v
   | .vcocon x => match valHasSolvedMeta es x with
-    | .true => .vcocon (force es x)
+    | .true => .vcocon (forceDeep es x)
     | .false => v
   | .vulift k l a => match valHasSolvedMeta es a with
-    | .true => .vulift k l (force es a)
+    | .true => .vulift k l (forceDeep es a)
     | .false => v
   | .vne h sp =>
     let sp' := match spineHasSolvedMeta es sp with
@@ -1210,27 +1293,27 @@ partial def force (es : ES) (v : Val) : Val := match v with
     | .heq A a b => match Bool.or (Bool.or (valHasSolvedMeta es A) (valHasSolvedMeta es a)) (valHasSolvedMeta es b) with
       | .false => .vne h sp'
       | .true =>
-        let A' := force es A;
-        let a' := force es a;
-        let b' := force es b;
+        let A' := forceV es A;
+        let a' := forceV es a;
+        let b' := forceV es b;
         match sp' with
         | .snil => vEq A' a' b'
         | _ => .vne (.heq A' a' b') sp'
     | .heqTy A B => match Bool.or (valHasSolvedMeta es A) (valHasSolvedMeta es B) with
       | .false => .vne h sp'
       | .true =>
-        let A' := force es A;
-        let B' := force es B;
+        let A' := forceV es A;
+        let B' := forceV es B;
         match sp' with
         | .snil => vEqType A' B'
         | _ => .vne (.heqTy A' B') sp'
     | .hcast A B e t => match Bool.or (Bool.or (valHasSolvedMeta es A) (valHasSolvedMeta es B)) (Bool.or (valHasSolvedMeta es e) (valHasSolvedMeta es t)) with
       | .false => .vne h sp'
       | .true =>
-        let A' := force es A;
-        let B' := force es B;
-        let e' := force es e;
-        let t' := force es t;
+        let A' := forceV es A;
+        let B' := forceV es B;
+        let e' := forceV es e;
+        let t' := forceV es t;
         let c := vCast A' B' e' t';
         match sp' with
         | .snil => c
