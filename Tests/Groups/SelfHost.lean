@@ -5234,6 +5234,68 @@ def selfHostGroup : Group where
         | some out =>
           let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
           unless es.isEmpty do throw (IO.userError s!"the selfhost rejected Session: {es}") },
+
+    -- `lib/FingerTree.wiz`: `cat`/`push` equations with reused implicit spines and
+    -- computed `List` equations.
+    { name := "the selfhost checks lib/FingerTree.wiz", run := fun _ => do
+        let src := "import FingerTree\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected FingerTree: {es}") },
+
+    -- `lib/Hoare.wiz`: option-case postconditions transported along heap equalities
+    -- (`Hoare.Option.substP` with `PostCase`).
+    { name := "the selfhost checks lib/Hoare.wiz", run := fun _ => do
+        let src := "import Hoare\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected Hoare: {es}") },
+
+    -- `lib/Elab.wiz`: the full elaborator library (its own source, checked by itself).
+    { name := "the selfhost checks lib/Elab.wiz", run := fun _ => do
+        let src := "import Elab\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected Elab: {es}") },
+
+    -- A recursive definition that changes a fixed parameter before the structural one:
+    -- reordering must not generalise the whole fixed prefix (which made generated
+    -- recursors quadratic).
+    { name := "the selfhost checks recursion that changes a fixed parameter before the structural one", run := fun _ => do
+        let src := "import Prelude\n" ++
+          "def f (i : Nat) : List Nat → Nat\n" ++
+          "  | .nil => i\n" ++
+          "  | .cons _ rest => f (Nat.succ i) rest\n" ++
+          "def g : Nat := f 0 (.cons 1 (.cons 2 .nil))\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected reordered recursion: {es}") },
+
+    -- A solved type metavariable must be resolved inside product/sigma and applied
+    -- definition types (`seq`'s implicit parameters fixed by its arguments), not only
+    -- at the head of a neutral.
+    { name := "the selfhost resolves solved metavariables inside product types", run := fun _ => do
+        let src := "import Logic\n" ++
+          "def Mealy (S I O : Type) : Type := S → I → S × O\n" ++
+          "def seq {S1 S2 I M O : Type} (m1 : Mealy S1 I M) (m2 : Mealy S2 M O) : Mealy (S1 × S2) I O :=\n" ++
+          "  fun s x => (((m1 s.1 x).1, (m2 s.2 (m1 s.1 x).2).1), (m2 s.2 (m1 s.1 x).2).2)\n" ++
+          "def use {A B : Type} (f : A → B) (x : A) : B := f x\n" ++
+          "def t {S1 S2 I M O : Type} (m1 : Mealy S1 I M) (m2 : Mealy S2 M O) (xs : I → I) (q : S1 × S2) :\n" ++
+          "    use (fun (p : S1 × S2) => (seq m1 m2 p (xs 0)).1) q =\n" ++
+          "      use (fun (p : S1 × S2) => (seq m1 m2 p (xs 0)).1) q := rfl\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected product meta resolution: {es}") },
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
