@@ -1352,7 +1352,6 @@ partial def force (es : ES) (v : Val) : Val := match v with
       let v0 : Val := .vglued (.hconst n ps ls' val ty) .snil (memo (fun _ => eval .nil (substIfAny ps ls' val)));
       forceWhnf es (forceSp v0 (forceSpineMeta es sp))
     | .false => forceWhnf es v
-  | .vpi _ _ _ _ _ _ => forceWhnf es v
   | .vlam _ _ => forceWhnf es v
   | _ => match valHasSolvedMeta es v with
     | .true => forceDeep es v

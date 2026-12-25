@@ -5284,11 +5284,12 @@ def selfHostGroup : Group where
     -- at the head of a neutral.
     { name := "the selfhost resolves solved metavariables inside product types", run := fun _ => do
         let src := "import Logic\n" ++
+          "def Trace (A : Type) : Type := Nat → A\n" ++
           "def Mealy (S I O : Type) : Type := S → I → S × O\n" ++
           "def seq {S1 S2 I M O : Type} (m1 : Mealy S1 I M) (m2 : Mealy S2 M O) : Mealy (S1 × S2) I O :=\n" ++
           "  fun s x => (((m1 s.1 x).1, (m2 s.2 (m1 s.1 x).2).1), (m2 s.2 (m1 s.1 x).2).2)\n" ++
           "def use {A B : Type} (f : A → B) (x : A) : B := f x\n" ++
-          "def t {S1 S2 I M O : Type} (m1 : Mealy S1 I M) (m2 : Mealy S2 M O) (xs : I → I) (q : S1 × S2) :\n" ++
+          "def t {S1 S2 I M O : Type} (m1 : Mealy S1 I M) (m2 : Mealy S2 M O) (xs : Trace I) (q : S1 × S2) :\n" ++
           "    use (fun (p : S1 × S2) => (seq m1 m2 p (xs 0)).1) q =\n" ++
           "      use (fun (p : S1 × S2) => (seq m1 m2 p (xs 0)).1) q := rfl\n"
         match ← selfhostOutput src with
