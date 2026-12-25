@@ -1210,6 +1210,11 @@ partial def forceDeep (es : ES) (v : Val) : Val := match v with
   | .vsizeLt s => .vsizeLt (forceV es s)
   | .vmu l I D i sz => .vmu l (forceV es I) (forceV es D) (forceV es i) (forceV es sz)
   | .vnu l I D i sz => .vnu l (forceV es I) (forceV es D) (forceV es i) (forceV es sz)
+  | .vscofix l I D A f sz i a =>
+    .vscofix l (forceV es I) (forceV es D) (forceV es A) (forceV es f) (forceV es sz) (forceV es i) (forceV es a)
+  | .vcoit l I D S step i s =>
+    .vcoit l (forceV es I) (forceV es D) (forceV es S) (forceV es step) (forceV es i) (forceV es s)
+  | .vnatglue op nb d args _ => force es v
   | .vne h sp =>
     let sp' := match spineHasSolvedMeta es sp with
       | .true => forceSpineMeta es sp
@@ -1257,6 +1262,7 @@ partial def forceDeep (es : ES) (v : Val) : Val := match v with
     | .false => match lvlsEq ls ls' with
       | .true => v
       | .false => .vglued (.hconst n ps ls' val ty) sp (memo (fun _ => eval .nil (substIfAny ps ls' val)))
+  | .vglued h sp g => .vglued h (forceSpineMeta es sp) g
   | _ => v
 partial def force (es : ES) (v : Val) : Val := match v with
   -- a constructor value may carry a solved metavariable in its fields
@@ -1346,7 +1352,9 @@ partial def force (es : ES) (v : Val) : Val := match v with
       let v0 : Val := .vglued (.hconst n ps ls' val ty) .snil (memo (fun _ => eval .nil (substIfAny ps ls' val)));
       forceWhnf es (forceSp v0 (forceSpineMeta es sp))
     | .false => forceWhnf es v
-  | _ => forceWhnf es v
+  | _ => match valHasSolvedMeta es v with
+    | .true => forceDeep es v
+    | .false => forceWhnf es v
 partial def forceWhnf (es : ES) (v : Val) : Val := match whnf v with
   | .vne (.haxiom n _) sp => match metaId n with
     | .some i => match ES.get es i with
