@@ -1988,7 +1988,7 @@ def rcMethodTy (T : String) (ps : List String) (nidx : Nat) (motiveName : String
       | .none => one ctorApp;
   let res := rcApp (rcI motiveName) motArgs;
   rcPiOfBinders (List.append fieldBinders ihBinders) res
-def rcCall (selfName : String) (motiveName : String) (methodNames : List String) (arg : Syntax) : Syntax :=
+def rcRecCall (selfName : String) (motiveName : String) (methodNames : List String) (arg : Syntax) : Syntax :=
   rcApp (rcI selfName) (List.append (.cons (rcI motiveName) (mapL rcI methodNames)) (one arg))
 def rcIHArgs (T : String) (ps : List String) (nidx : Nat) (selfName : String) (motiveName : String) : List String → List Field → Nat → List Syntax
   | _, .nil, _ => .nil
@@ -1996,12 +1996,12 @@ def rcIHArgs (T : String) (ps : List String) (nidx : Nat) (selfName : String) (m
     let tail := rcIHArgs T ps nidx selfName motiveName methodNames rest (i + 1);
     let var := rcI (String.append "v" (IO.Nat.toString i));
     match recField T ps nidx (rcFTy f) with
-    | .yes _ => .cons (rcCall selfName motiveName methodNames var) tail
+    | .yes _ => .cons (rcRecCall selfName motiveName methodNames var) tail
     | .no => match hrecField T ps nidx (rcFTy f) with
       | .yes _ _ _ =>
         let b := "recH";
         let callArg := rcApp var (one (rcI b));
-        let call := rcCall selfName motiveName methodNames callArg;
+        let call := rcRecCall selfName motiveName methodNames callArg;
         let lam := mkNode "term.fun" (.cons (.atom "fun") (.cons (mkNull (one (.ident b))) (.cons (.atom "=>") (one call))));
         .cons lam tail
       | .no => tail

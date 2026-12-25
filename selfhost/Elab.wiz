@@ -1277,16 +1277,30 @@ def splitDotsGo (cur : String) : List Char → List String
     | .false => splitDotsGo (String.append cur (String.mk (.cons c .nil))) rest
 def splitDots (n : String) : List String := match n with
   | .mk cs => splitDotsGo (String.mk .nil) cs
+-- a projection's parameters before and including the receiver: implicit parameters
+-- are inserted, an instance parameter that is not the receiver is solved as a class
+-- problem (a class method's `self` is an instance binder, so the receiver is applied
+-- there instead of being inserted as another dictionary)
+partial def projApply (gs : Globals) (es : ES) (cx : Cx) (pt : Tm) (pty : Val) (bt : Tm) (bty : Val)
+    (f : String) : List BKind → HE
+  | .nil => .err (String.append "cannot apply the projection " f)
+  | .cons k rest => match whnf (force es pty) with
+    | .vpi _ _ _ dom env cod => match k with
+      | .impl => match newImplicit es cx dom with
+        | .mk mt es' => projApply gs es' cx (.app pt mt) (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) bt bty f rest
+      | .inst => match unify es cx bty dom with
+        | .some es5 => .ok (.app pt bt) (codAt cx env cod bt) es5 .nil
+        | .none => match newImplicit es cx dom with
+          | .mk mt es' => projApply gs (ES.pinst es' (.mk mt dom cx)) cx (.app pt mt)
+              (eval (.cons (eval (TCtx.env (Cx.c cx)) mt) env) cod) bt bty f rest
+      | .dflt => match unify es cx bty dom with
+        | .some es5 => .ok (.app pt bt) (codAt cx env cod bt) es5 .nil
+        | .none => .err (String.append "cannot apply the projection " f)
+    | _ => .err (String.append "not a projection: " f)
 -- the projection `T.f t`, for `t : T …`; a dotted field name is one projection per part
 def projSeg (gs : Globals) (es : ES) (cx : Cx) (bt : Tm) (bty : Val) (f : String) (T : String) : HE :=
   match identHead gs es cx (String.append (String.append T ".") f) with
-  | .ok pt pty es3 pm => match insertImplicits gs es3 cx pt pty pm with
-    | .ok pt' pty' es4 => match whnf (force es4 pty') with
-      | .vpi _ _ _ dom env cod => match unify es4 cx bty dom with
-        | .some es5 => .ok (.app pt' bt) (codAt cx env cod bt) es5 .nil
-        | .none => .err (String.append "cannot apply the projection " f)
-      | _ => .err (String.append "not a projection: " f)
-    | .err msg => .err msg
+  | .ok pt pty es3 pm => projApply gs es3 cx pt pty bt bty f pm
   | e => e
 -- a type alias (`Word.U8` is `Word.UIntN 8`) hides the type whose field projection
 -- `T.f` is declared; try each glued head along the alias definition value

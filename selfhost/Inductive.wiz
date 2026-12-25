@@ -2010,13 +2010,14 @@ def unifyHeadsGo (es : ES) (cx : Cx) (h h' : Head) : Option ES := match h, h' wi
   | .heqTy A B, .heqTy A' B' => match unify es cx A A' with
     | .none => .none
     | .some es1 => unify es1 cx B B'
+  -- (the cast's proof is irrelevant, as the host's `.cast A B _ t` arm: compare the
+  -- types and the term only; two casts of the same term whose equality proofs were
+  -- computed in different ways still unify)
   | .hcast A B e t, .hcast A' B' e' t' => match unify es cx A A' with
     | .none => .none
     | .some es1 => match unify es1 cx B B' with
       | .none => .none
-      | .some es2 => match unify es2 cx t t' with
-        | .none => .none
-        | .some es3 => unify es3 cx e e'
+      | .some es2 => unify es2 cx t t'
   | a, b => unifyHead es (Cx.c cx) a b
 def unifyHeads (es : ES) (cx : Cx) (h h' : Head) : Option ES :=
   match unifyHeadsGo es cx h h' with
