@@ -2986,7 +2986,7 @@ def checkUnified (gs : Globals) (es : ES) (cx : Cx) (ty : Val) (ty' : Val) (t : 
   -- conversion (η at `Unit`, regularity of a cast between convertible types, stuck
   -- eliminations whose methods are definitionally equal). Ask the kernel's `subTy`
   -- before failing; it treats unsolved metavariables as rigid, as the host does.
-  | .none => match subTy (Cx.c cx) ty' ty with
+  | .none => match subTy (Cx.c cx) (force es ty') (force es ty) with
     | .true => .ok t ty es
     | .false => .err (String.append (String.append "type mismatch: expected " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es ty))))
         (String.append ", got " (show (scopeNames (Cx.sc cx)) (Cx.lvl cx) (quote (Cx.lvl cx) (force es ty')))))
