@@ -5160,6 +5160,26 @@ def selfHostGroup : Group where
           let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
           unless es.isEmpty do throw (IO.userError s!"the selfhost rejected indexed tail: {es}") },
 
+    -- `lib/WordMap.wiz`: the list model's boolean-match laws (`transp` through a
+    -- match in the motive) and the persistent map over `Word.U64`.
+    { name := "the selfhost checks lib/WordMap.wiz", run := fun _ => do
+        let src := "import WordMap\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected WordMap: {es}") },
+
+    -- `lib/Vec.wiz`: the indexed vector library (mode-A constructor goals, reverted
+    -- erased parameters, nested `Fin` patterns and the solution rule).
+    { name := "the selfhost checks lib/Vec.wiz", run := fun _ => do
+        let src := "import Vec\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected Vec: {es}") },
+
     -- `lib/Sha.wiz` (with `Encoding.wiz`, `Word.wiz`): projections through type
     -- aliases (`Word.U8.toNat`) and native literals in scope-checked field types.
     { name := "the selfhost checks lib/Sha.wiz", run := fun _ => do
@@ -5170,6 +5190,50 @@ def selfHostGroup : Group where
         | some out =>
           let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
           unless es.isEmpty do throw (IO.userError s!"the selfhost rejected Sha: {es}") },
+
+    -- `lib/Trace.wiz`: equality at computed list constructors unifies through the
+    -- cast proof (two casts of the same term with different proofs are equal).
+    { name := "the selfhost checks lib/Trace.wiz", run := fun _ => do
+        let src := "import Trace\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected Trace: {es}") },
+
+    -- A class projection applied through a local (`i.f`, `i.g`): the receiver fills the
+    -- method's `self` instance binder rather than a fresh instance placeholder.
+    { name := "the selfhost checks class projections on locals", run := fun _ => do
+        let src := "import Prelude\n" ++
+          "class C (T : Type) where\n" ++
+          "  f : (x : T) → Type\n" ++
+          "  g : (x : T) → f x → Nat\n" ++
+          "def useC {T : Type} (i : C T) (x : T) (h : i.f x) : Nat := i.g x h\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected class projections: {es}") },
+
+    -- Named-match equations (`match h : e with`) and derived recursors
+    -- (`Acc.casesOn`/`Acc.rec`), including the indexed infinitary field of `Acc`.
+    { name := "the selfhost checks lib/Wf.wiz", run := fun _ => do
+        let src := "import Wf\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected Wf: {es}") },
+
+    -- `lib/Session.wiz`: a lifted `hrec` field's hypothesis must be unwrapped to the
+    -- field's source domain.
+    { name := "the selfhost checks lib/Session.wiz", run := fun _ => do
+        let src := "import Session\n"
+        match ← selfhostOutput src with
+        | none => pure ()
+        | some out =>
+          let es := (out.splitOn "\n").filter (fun l => l.startsWith "error")
+          unless es.isEmpty do throw (IO.userError s!"the selfhost rejected Session: {es}") },
   ]
 
 /-- The audit's stub: a file that pretends to be the self-hosted compiler (or checker) and
