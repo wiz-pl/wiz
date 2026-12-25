@@ -293,7 +293,9 @@ partial def recCallIH (params : List String) (colsIdx : List Nat) (mask : List B
       | .impl => recCallIH params colsIdx mask binds p ihs args (i + 1)
       | .inst => recCallIH params colsIdx mask binds p ihs args (i + 1)
       | .dflt => match args with
-        | .nil => .none
+        | .nil => match Nat.lt p i with
+          | .true => recCallIH params colsIdx mask binds p ihs .nil (i + 1)
+          | .false => .none
         | .cons a rest => match recCallIH params colsIdx mask binds p ihs rest (i + 1) with
           | .none => .none
           | .some h => match Nat.beq i p with
