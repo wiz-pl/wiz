@@ -1128,6 +1128,27 @@ partial def forceMeta (es : ES) (v : Val) : Val := match v with
         | .none => v
       | _ => v
     | .none => v
+  -- a solved metavariable can stand for a constructor whose fields contain further
+  -- solved metavariables (`?a := some ?v`): resolve those too, or comparing the outer
+  -- value with the concrete one never sees the inner solution
+  | .vcon x => match valHasSolvedMeta es x with
+    | .true => .vcon (forceMeta es x)
+    | .false => v
+  | .vpair a b => match valHasSolvedMeta es v with
+    | .true => .vpair (forceMeta es a) (forceMeta es b)
+    | .false => v
+  | .vup a => match valHasSolvedMeta es a with
+    | .true => .vup (forceMeta es a)
+    | .false => v
+  | .vcocon x => match valHasSolvedMeta es x with
+    | .true => .vcocon (forceMeta es x)
+    | .false => v
+  | .vulift k l a => match valHasSolvedMeta es a with
+    | .true => .vulift k l (forceMeta es a)
+    | .false => v
+  | .vne h sp => match spineHasSolvedMeta es sp with
+    | .true => .vne h (forceSpineMeta es sp)
+    | .false => v
   | _ => v
 partial def forceSpineMeta (es : ES) : Spine → Spine
   | .snil => .snil
@@ -1147,6 +1168,25 @@ partial def forceSpineMeta (es : ES) : Spine → Spine
   | .sdown sp => .sdown (forceSpineMeta es sp)
   | .ssigq sp i j A env B => .ssigq (forceSpineMeta es sp) i j A env B
 partial def force (es : ES) (v : Val) : Val := match v with
+  -- a constructor value may carry a solved metavariable in its fields
+  | .vcon x => match valHasSolvedMeta es x with
+    | .true => .vcon (force es x)
+    | .false => v
+  | .vpair a b => match valHasSolvedMeta es v with
+    | .true => .vpair (force es a) (force es b)
+    | .false => v
+  | .vup a => match valHasSolvedMeta es a with
+    | .true => .vup (force es a)
+    | .false => v
+  | .vcocon x => match valHasSolvedMeta es x with
+    | .true => .vcocon (force es x)
+    | .false => v
+  | .vulift k l a => match valHasSolvedMeta es a with
+    | .true => .vulift k l (force es a)
+    | .false => v
+  | .vne h sp => match spineHasSolvedMeta es sp with
+    | .true => .vne h (forceSpineMeta es sp)
+    | .false => forceWhnf es v
   -- (a registered operation's stored arguments may contain solved metavariables:
   -- `Nat.add c ?a` with `?a := a`; resolve them before computing the definition, or its
   -- unfolding carries the raw `?a` inside an elimination the unifier compares with

@@ -1422,15 +1422,15 @@ end
 def permAltsP (f g : String) (nAll nExp : Nat) (ordAll newExp : List Nat) : List Syntax → List Syntax
   | .nil => .nil
   | .cons a rest => .cons (setKid a 3 (permCallsP f g nAll nExp ordAll newExp (kid a 3))) (permAltsP f g nAll nExp ordAll newExp rest)
-def minScrutIdxBefore (params : List String) (i : Nat) : List Syntax → Option Nat
-  | .nil => .none
-  | .cons s rest => match indexOfName params (identOf s) 0 with
-    | .none => minScrutIdxBefore params i rest
-    | .some idx => match Nat.lt idx i with
-      | .false => minScrutIdxBefore params i rest
-      | .true => match minScrutIdxBefore params i rest with
-        | .none => .some idx
-        | .some m => .some (match Nat.lt idx m with | .true => idx | .false => m)
+-- the position right after the last implicit/instance binder before `i` (those stay
+-- fixed before the structural parameter, so a changed hidden argument is still rejected)
+def lastHiddenGo (i j acc : Nat) : List Syntax → Nat
+  | .nil => acc
+  | .cons b rest =>
+    let acc' := match Bool.and (Nat.lt j i) (Bool.not (binderIsExplicit b)) with
+      | .true => Nat.add j 1
+      | .false => acc;
+    lastHiddenGo i (j + 1) acc' rest
 def reorderStructural (gs : Globals) (stx0 : Syntax) : Reorder := match kid stx0 1 with
   | .ident f =>
     let stx := setKid stx0 3 (mkNull (splitBinders (kids (kid stx0 3))));
@@ -1451,30 +1451,34 @@ def reorderStructural (gs : Globals) (stx0 : Syntax) : Reorder := match kid stx0
         | .none => .no
         | .some i => match binderType (nthSyn bs i) with
           | .none => .no
-          | .some ty => match minScrutIdxBefore params i scruts with
-            | .none => .no
-            | .some target => match Nat.le (lastDepGo ty i 0 0 params) target with
+          | .some ty =>
+            let dep := lastDepGo ty i 0 0 params;
+            let hidden := lastHiddenGo i 0 0 bs;
+            let target := match Nat.le dep hidden with
+              | .true => hidden
+              | .false => dep;
+            match Nat.lt target i with
+            | .false => .no
+            | .true => match earlierColsAfter params scruts i target with
               | .false => .no
-              | .true => match Nat.lt target i with
-                | .false => .no
-                | .true =>
-                  let ord := moveOrderList n i target;
-                  let bsNew := mapL (fun idx => nthSyn bs idx) ord;
-                  let explicitOld := filterExplicitOrder bs ord;
-                  let newExp := explicitPositions bs explicitOld;
-                  let nAll := n;
-                  let nExp := countExplicitIn bs;
-                  let alts' := permAltsP f (String.append f "✝s") nAll nExp ord newExp alts;
-                  match clausesMention f (clausesOf alts') with
-                  | .true => .no
-                  | .false =>
-                    let g := String.append f "✝s";
-                    let helper := setKid (setKid (setKid stx 1 (.ident g)) 3 (mkNull bsNew))
-                      6 (setKid body 3 (mkNull alts'));
-                    let callArgs := identsOf (namesAt params explicitOld);
-                    let call := mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident g)))
-                      (one (mkNull callArgs)));
-                    .yes helper (setKid stx 6 call)
+              | .true =>
+                let ord := moveOrderList n i target;
+                let bsNew := mapL (fun idx => nthSyn bs idx) ord;
+                let explicitOld := filterExplicitOrder bs ord;
+                let newExp := explicitPositions bs explicitOld;
+                let nAll := n;
+                let nExp := countExplicitIn bs;
+                let alts' := permAltsP f (String.append f "✝s") nAll nExp ord newExp alts;
+                match clausesMention f (clausesOf alts') with
+                | .true => .no
+                | .false =>
+                  let g := String.append f "✝s";
+                  let helper := setKid (setKid (setKid stx 1 (.ident g)) 3 (mkNull bsNew))
+                    6 (setKid body 3 (mkNull alts'));
+                  let callArgs := identsOf (namesAt params explicitOld);
+                  let call := mkNode "term.app" (.cons (mkNode "term.ident" (one (.ident g)))
+                    (one (mkNull callArgs)));
+                  .yes helper (setKid stx 6 call)
   | _ => .no
 def withDefault (gs : Globals) (stx : Syntax) : Step := match reorderStructural gs stx with
   | .yes helper main => match matchDefCmd gs helper with

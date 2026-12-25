@@ -1474,11 +1474,23 @@ def headParamNames (gs : Globals) (cx : Cx) (h : Syntax) : List String :=
   | .ident n => nameNamesAt gs cx n
   | _ => match strEq (kindOf h) "term.ident" with
     | .true => nameNamesAt gs cx (identOf h)
-    | .false => match strEq (kindOf h) "term.explicit" with
-      | .true => match kid h 1 with
+    | .false => match strEq (kindOf h) "term.identUniv" with
+      | .true => match kid h 0 with
         | .ident n => nameNamesAt gs cx n
-        | _ => .nil
-      | .false => .nil
+        | _ => match strEq (kindOf (kid h 0)) "term.ident" with
+          | .true => nameNamesAt gs cx (identOf (kid h 0))
+          | .false => .nil
+      | .false => match strEq (kindOf h) "term.explicit" with
+        | .true => match kid h 1 with
+          | .ident n => nameNamesAt gs cx n
+          | _ => match strEq (kindOf (kid h 1)) "term.identUniv" with
+            | .true => match kid (kid h 1) 0 with
+              | .ident n => nameNamesAt gs cx n
+              | _ => .nil
+            | .false => match strEq (kindOf (kid h 1)) "term.ident" with
+              | .true => nameNamesAt gs cx (identOf (kid h 1))
+              | .false => .nil
+        | .false => .nil
 
 -- (A13) `unfold`'s traversal result (the term, and whether an occurrence changed)
 inductive UnfoldR where
