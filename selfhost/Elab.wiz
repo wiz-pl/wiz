@@ -289,6 +289,13 @@ def selCastApply (L0 : Nat) (rem : Val) (sp : SolPrep) (f : Tm) : Tm :=
 inductive AfterE where
   | mk (cx : Cx) (rem : Val) (eqs : List EqComp)
 
+-- named match scrutinee and equation-column state (used by the mutual elaborator below)
+inductive ScrutItem where
+  | mk (name : Option String) (term : Syntax)
+inductive NamedC where
+  | ok (cx : Cx) (cols : List Col) (wrap : Tm → Tm) (names : List String)
+  | err (msg : String)
+
 
 mutual
 -- ------------------------------------------------------------------------------------
@@ -3078,57 +3085,116 @@ def checkT0 (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) (sp0 : Op
               | .false => inferT gs es cx s sp) with
           | .ok t ty' es' => checkUnified gs es' cx ty ty' t
           | e => e
+-- a named match scrutinee (`match h : e with`): its optional equation name and term
+def scrutItem (x : Syntax) : ScrutItem := match strEq (kindOf x) "match.scrut" with
+  | .true => .mk (match scrutName (kid x 0) with
+      | .some n => match strEq n "_" with
+        | .true => .none
+        | .false => .some n
+      | .none => .none) (kid x 2)
+  | .false => .mk .none x
+def scrutItemTerm : ScrutItem → Syntax
+  | .mk _ t => t
+def seenScrut : List String → String → Bool
+  | .nil, _ => .false
+  | .cons x xs, n => match strEq x n with
+    | .true => .true
+    | .false => seenScrut xs n
+def dupScrut : List ScrutItem → List String → Option String
+  | .nil, _ => .none
+  | .cons (.mk .none _) rest, seen => dupScrut rest seen
+  | .cons (.mk (.some n) _) rest, seen => match seenScrut seen n with
+    | .true => .some n
+    | .false => dupScrut rest (.cons n seen)
+def hasAltEq : List Syntax → Bool
+  | .nil => .false
+  | .cons a rest => match strEq (kindOf a) "match.altEq" with
+    | .true => .true
+    | .false => hasAltEq rest
+def namedPatStx (n : String) : Syntax := mkNode "term.ident" (one (.ident n))
+def appendNamedPats (names : List Syntax) : List Clause → List Clause
+  | .nil => .nil
+  | .cons (.mk pats binds rhs) rest =>
+    .cons (.mk (List.append pats names) binds rhs) (appendNamedPats names rest)
+-- add one let-bound equation column per named scrutinee, after all scrutinee
+-- columns (so it is a dependent later column when its scrutinee is split)
+def namedEqsGo : Cx → List ScrutItem → List Col → List ScrRef → NamedC
+  | cx, .nil, _, _ => .ok cx .nil (fun b => b) .nil
+  | cx, .cons (.mk .none _) items, .cons _ cols, .cons _ refs => namedEqsGo cx items cols refs
+  | cx, .cons (.mk (.some h) _) items, .cons (.mk l A _ _) cols, .cons (.mk t td) refs =>
+    let d := Cx.lvl cx;
+    let Acur := shiftTm (d - l) 0 A;
+    let ecur := shiftTm (d - td) 0 t;
+    let xv : Tm := .var (d - 1 - l);
+    let eqTy : Tm := .eq Acur ecur xv;
+    let refl : Tm := .eqRefl Acur ecur;
+    let env := TCtx.env (Cx.c cx);
+    let cx1 := Cx.defineL cx h (fun _ => eval env refl) (eval env eqTy);
+    match namedEqsGo cx1 items cols refs with
+    | .err m => .err m
+    | .ok cx' cs w names =>
+      .ok cx' (.cons (.mk d eqTy eqTy .qw) cs) (fun b => .letE eqTy refl (w b)) (.cons h names)
+  | _, _, _, _ => .err "a named match scrutinee needs a pattern column and a reference"
 -- a `match` as a term (stage 18g): its scrutinees are `let`-bound, then the clauses are
 -- compiled against the expected type (no recursion: that is a definition's)
 def termMatch (gs : Globals) (es : ES) (cx : Cx) (s : Syntax) (ty : Val) : TE :=
-  match scrutLets gs es cx (nonAtoms (kids (kid s 1))) with
-  | .err m => .err m
-  | .ok cx' cols wrap es1 refs =>
-    let d0 := Cx.lvl cx;
-    let d := Cx.lvl cx';
-    -- the expected type with each scrutinee replaced by its fresh column variable, so
-    -- the split's motive refines goals that mention the scrutinee (`match a with …` in
-    -- an equation about `a`). When no scrutinee occurs in the expected type, keep it as
-    -- written (forcing it through quote/eval would unfold definitions and lose the
-    -- expected-first pass for aliases like `TacticM ...`).
-    let goal1 := shiftTm (d - d0) 0 (quote d0 ty);
-    let goalTm := applyScrRefs d goal1 (List.reverseOf refs .nil);
-    match tmEq goalTm goal1 with
-    | .true =>
-      let R := quote d ty;
-      match sortOf (Cx.c cx') ty with
-      | .none => .err "the type of a match must be a type"
-      | .some v =>
-        let mc := MatchCtx.mk "" .nil 0 d v R R .tnil .tnil .nil .nil .nil;
-        match compileM gs mc es1 cx' ty cols .false .nil (clausesOf (kids (kid s 3))) with
-        | .ok t es2 =>
-          -- (a match checked against a metavariable records the meta in its motive and
-          -- method terms; once the branches solve it, zonk the compiled term so a later
-          -- conversion/unification sees the solution, not the raw hole)
-          let full := wrap t;
-          let full' := match zonk es2 d0 full with
-            | .some z => z
-            | .none => full;
-          .ok full' ty es2
+  let items := mapL scrutItem (nonAtoms (kids (kid s 1)));
+  match dupScrut items .nil with
+  | .some n => .err (String.append (String.append "the equation hypothesis '" n) "' is named twice in one match")
+  | .none => match hasAltEq (kids (kid s 3)) with
+    | .true => .err "a pattern is expected here; name the equation before the scrutinee, `match h : e with | p => …`"
+    | .false => match scrutLets gs es cx (mapL scrutItemTerm items) with
+      | .err m => .err m
+      | .ok cx' cols wrap es1 refs => match namedEqsGo cx' items cols refs with
         | .err m => .err m
-    | .false =>
-      let ty' := eval (TCtx.env (Cx.c cx')) goalTm;
-      match sortOf (Cx.c cx') ty' with
-      | .none => .err "the type of a match must be a type"
-      | .some v =>
-        let R := goalTm;
-        let mc := MatchCtx.mk "" .nil 0 d v R R .tnil .tnil .nil .nil .nil;
-        match compileM gs mc es1 cx' ty' cols .false .nil (clausesOf (kids (kid s 3))) with
-        | .ok t es2 =>
-          -- (a match checked against a metavariable records the meta in its motive and
-          -- method terms; once the branches solve it, zonk the compiled term so a later
-          -- conversion/unification sees the solution, not the raw hole)
-          let full := wrap t;
-          let full' := match zonk es2 d0 full with
-            | .some z => z
-            | .none => full;
-          .ok full' ty es2
-        | .err m => .err m
+        | .ok cxN eqCols eqWrap names =>
+          let d0 := Cx.lvl cx;
+          let d := Cx.lvl cxN;
+          let colsN := List.append cols eqCols;
+          let cls := appendNamedPats (mapL namedPatStx names) (clausesOf (kids (kid s 3)));
+          -- the expected type with each scrutinee replaced by its fresh column variable, so
+          -- the split's motive refines goals that mention the scrutinee (`match a with …` in
+          -- an equation about `a`). When no scrutinee occurs in the expected type, keep it as
+          -- written (forcing it through quote/eval would unfold definitions and lose the
+          -- expected-first pass for aliases like `TacticM ...`).
+          let goal1 := shiftTm (d - d0) 0 (quote d0 ty);
+          let goalTm := applyScrRefs d goal1 (List.reverseOf refs .nil);
+          match tmEq goalTm goal1 with
+          | .true =>
+            let R := quote d ty;
+            match sortOf (Cx.c cxN) ty with
+            | .none => .err "the type of a match must be a type"
+            | .some v =>
+              let mc := MatchCtx.mk "" .nil 0 d v R R .tnil .tnil .nil .nil .nil;
+              match compileM gs mc es1 cxN ty colsN .false .nil cls with
+              | .ok t es2 =>
+                -- (a match checked against a metavariable records the meta in its motive and
+                -- method terms; once the branches solve it, zonk the compiled term so a later
+                -- conversion/unification sees the solution, not the raw hole)
+                let full := wrap (eqWrap t);
+                let full' := match zonk es2 d0 full with
+                  | .some z => z
+                  | .none => full;
+                .ok full' ty es2
+              | .err m => .err m
+          | .false =>
+            let ty' := eval (TCtx.env (Cx.c cxN)) goalTm;
+            match sortOf (Cx.c cxN) ty' with
+            | .none => .err "the type of a match must be a type"
+            | .some v =>
+              let R := goalTm;
+              let mc := MatchCtx.mk "" .nil 0 d v R R .tnil .tnil .nil .nil .nil;
+              match compileM gs mc es1 cxN ty' colsN .false .nil cls with
+              | .ok t es2 =>
+                -- (a match checked against a metavariable records the meta in its motive and
+                -- method terms; once the branches solve it, zonk the compiled term so a later
+                -- conversion/unification sees the solution, not the raw hole)
+                let full := wrap (eqWrap t);
+                let full' := match zonk es2 d0 full with
+                  | .some z => z
+                  | .none => full;
+                .ok full' ty es2
+              | .err m => .err m
 def scrutLets (gs : Globals) (es : ES) (cx : Cx) : List Syntax → SL
   | .nil => .ok cx .nil (fun b => b) es .nil
   | .cons x rest => match inferT gs es cx x .none with
@@ -3680,7 +3746,10 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
             | .false => .nil;
           let Rc := lenL recsT;
           let ihLvls' := List.append ihLvls recsT;
-          match ihLetsB gs MB0 MB (d + 2) d0 F np L args I idx modeB fcols cx6 0 recsT with
+          let recLiftsT : List FieldLift := match top with
+            | .true => recLiftsOf ls fs
+            | .false => .nil;
+          match ihLetsB gs MB0 MB (d + 2) d0 F np L args I idx modeB fcols recLiftsT cx6 0 recsT with
           | .mk wrapIH cx7 => match mc with
             | .mk _ params p n _ _ _ pts ptsI _ _ pqs =>
               let revertCols := Bool.and (Bool.not top)
@@ -3834,12 +3903,15 @@ def branches (gs : Globals) (mc : MatchCtx) (es : ES) (cx3 : Cx) (expected : Val
                       | .false => GenC.mk cxS rem colsS';
                   match genR with
                   | .mk cx9 expected' cols'' =>
+                    let ihLvlsG := match Bool.and (Bool.not top) revertCols with
+                      | .true => rebindLevels (dropL (k + 1) cols) (dropL (k + lenL fcolsS) cols'') ihLvlsS
+                      | .false => ihLvlsS;
                     let curCol := match top with
                       | .true => match modeB with
                         | .true => Col.mk (base + 2) curTyB curTyB .qw
                         | .false => Col.mk base curTy curTy .qw
                       | .false => col;
-                    match compileM gs mc es cx9 expected' cols'' .false ihLvlsS (specialize gs T c k F impl curCol cls) with
+                    match compileM gs mc es cx9 expected' cols'' .false ihLvlsG (specialize gs T c k F impl curCol cls) with
                     | .err m => .err (match strEq m "missing case" with
                       | .true => String.append "missing case " c
                       | .false => m)

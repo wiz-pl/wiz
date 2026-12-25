@@ -1750,7 +1750,16 @@ def valNeutral : Val → Bool
   | .vnatfn _ _ _ _ => .true
   | .vnatglue _ _ _ _ _ => .true
   | _ => .false
-def natCmpStuck (op : NatOp) (a b : Val) : Bool := Bool.and (natOpCmp op) (Bool.or (valNeutral a) (valNeutral b))
+-- A large literal first argument to a comparison whose second argument is neutral:
+-- unfolding `Nat.beq`/`Nat.lt` would compute an induction hypothesis for each predecessor
+-- of the literal (`vIndW`'s eager `All`), one successor at a time. Small literals keep
+-- the definitional reduction (rfl on `Nat.lt 30 c` still sees the definition's result).
+def knAbove (n : Nat) (k : KNat) : Bool := knLt (knOfNat n) k
+def natCmpStuck (op : NatOp) (nb : NatB) (a b : Val) : Bool := match natOpCmp op with
+  | .false => .false
+  | .true => match natLitStrong nb a with
+    | .some x => Bool.and (knAbove 512 x) (valNeutral b)
+    | .none => .false
 def natStuckNeutral (d : Tm) (a b : Val) : Val := match d with
   | .const n ps ls v ty => .vne (.hconst n ps ls v ty) (.sapp (.sapp .snil a) b)
   | _ => vapp (natDefApp d a) b
@@ -1758,7 +1767,7 @@ def natStuckNeutral (d : Tm) (a b : Val) : Val := match d with
 -- definition's unfolding
 def vNatOp2Now (op : NatOp) (nb : NatB) (d : Tm) (a b : Val) : Val := match natFast .true op nb a b with
   | .some v => v
-  | .none => match natCmpStuck op a b with
+  | .none => match natCmpStuck op nb a b with
     | .true => natStuckNeutral d a b
     | .false => match natLitStrong nb a with
       | .some x => match natLitStrong nb b with

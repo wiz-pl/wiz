@@ -592,11 +592,22 @@ def absurdBranch (cx6 : Cx) (np L d d0 F : Nat) (args : Tms) (I idx res : Tm) (M
     | .some f => .some (.lam (.exfalso (quote D expected') f))
     | .none => .none
   | _ => .none
+def shiftTmsAt (k c : Nat) : Tms → Tms
+  | .tnil => .tnil
+  | .tcons t rest => .tcons (shiftTm k c t) (shiftTmsAt k c rest)
+-- the field lifts of the recursive fields, in order (aligned with `recsT`)
+def recLiftsOf : List FieldLift → List CField → List FieldLift
+  | .nil, _ => .nil
+  | _, .nil => .nil
+  | .cons fl fls, .cons (.mk _ isRec _ _) rest =>
+    match isRec with
+    | .true => .cons fl (recLiftsOf fls rest)
+    | .false => recLiftsOf fls rest
 -- the hypotheses `let ih✝l := fst (snd^r ih)`, one per recursive field `l`; with a closed
 -- index, one whose field has that index is applied to `refl` already
-def ihLetsB (gs : Globals) (MB0 MB : Tm) (md d0 F np L : Nat) (args : Tms) (I idx : Tm) (modeB : Bool) (fcols : List Col) : Cx → Nat → List Nat → IHL
-  | cx, _, .nil => .mk (fun b => b) cx
-  | cx, r, .cons l rest =>
+def ihLetsB (gs : Globals) (MB0 MB : Tm) (md d0 F np L : Nat) (args : Tms) (I idx : Tm) (modeB : Bool) (fcols : List Col) : List FieldLift → Cx → Nat → List Nat → IHL
+  | _, cx, _, .nil => .mk (fun b => b) cx
+  | rlifts, cx, r, .cons l rest =>
     let D := d0 + F + r;
     let env := TCtx.env (Cx.c cx);
     let raw : Tm := .fst (sndN r (.var (F + r)));
@@ -615,17 +626,24 @@ def ihLetsB (gs : Globals) (MB0 MB : Tm) (md d0 F np L : Nat) (args : Tms) (I id
     let jD : Tm := match headOf fty .tnil with
       | .mk nm _ as => match Globals.ind gs nm with
         | .some (.mk _ _ _ _ _ _ (.some f) _ _) => f
-        | _ => lastTm (shiftTms (D - l) as)
+        | _ => lastTm (match hr with
+          | .some _ => shiftTmsAt (D - l) 1 as
+          | .none => shiftTms (D - l) as)
       | .none => .star;
     let ID := nfAt D (tApps (tLams np I) (shiftTms (D - L) args));
     let same := Bool.and modeB (conv (Cx.c cx) (eval env ID) (eval env jD) (eval env (shiftTm (D - L) 0 idx)));
+    let lift := headFL rlifts;
     let val : Tm := match hr with
       | .none => match same with
         | .true => .app raw (.eqRefl ID jD)
         | .false => raw
       | .some _ => match same with
-        | .true => .lam (.app (.app (shiftTm 1 0 raw) (.var 0)) (.eqRefl (shiftTm 1 0 ID) jD))
-        | .false => raw;
+        | .true => match lift with
+          | .hrec => .lam (.app (.app (shiftTm 1 0 raw) (.up (.var 0))) (.eqRefl (shiftTm 1 0 ID) jD))
+          | _ => .lam (.app (.app (shiftTm 1 0 raw) (.var 0)) (.eqRefl (shiftTm 1 0 ID) jD))
+        | .false => match lift with
+          | .hrec => .lam (.app (shiftTm 1 0 raw) (.up (.var 0)))
+          | _ => raw;
     -- `P j y` for the field `y` (at level `l`) and its index `j`; `(h : H) → P j (y h)`
     let ty := match hr with
       | .none => match same with
@@ -634,7 +652,7 @@ def ihLetsB (gs : Globals) (MB0 MB : Tm) (md d0 F np L : Nat) (args : Tms) (I id
       | .some H => match same with
         | .true => piH H (shiftTm (D + 1 - md) 0 MB0)
         | .false => piH H (nfAt (D + 1) (.app (.app (.lam (.lam (shiftTm (D + 1 - (md - 2)) 2 MB))) jD) (.app (.var (D - l)) (.var 0))));
-    match ihLetsB gs MB0 MB md d0 F np L args I idx modeB fcols (Cx.define cx (String.append "ih✝" (IO.Nat.toString l)) (eval env val) (eval env ty)) (r + 1) rest with
+    match ihLetsB gs MB0 MB md d0 F np L args I idx modeB fcols (tailFL rlifts) (Cx.define cx (String.append "ih✝" (IO.Nat.toString l)) (eval env val) (eval env ty)) (r + 1) rest with
     | .mk w cx' => .mk (fun b => .letE ty val (w b)) cx'
 -- the result of compiling a match: the term and the metavariables
 def nonAtoms : List Syntax → List Syntax
@@ -866,6 +884,17 @@ def genCols : Cx → Val → List Col → GenC
         match genCols cx1 codV rest with
         | .mk cx2 exp cols2 => .mk cx2 exp (.cons (.mk d tyQ tyQ q) cols2)
       | _ => .mk cx ty .nil
+-- levels of reverted columns after `genCols`: old column level → fresh level
+def rebindLevelOf (l : Nat) : List Col → List Col → Nat
+  | .nil, _ => l
+  | _, .nil => l
+  | .cons (.mk oldL _ _ _) olds, .cons (.mk newL _ _ _) news =>
+    match Nat.beq l oldL with
+    | .true => newL
+    | .false => rebindLevelOf l olds news
+def rebindLevels (old new : List Col) : List Nat → List Nat
+  | .nil => .nil
+  | .cons l ls => .cons (rebindLevelOf l old new) (rebindLevels old new ls)
 -- variables for a list of column levels, at context depth `d`
 def genVarsL (d : Nat) : List Nat → Tms
   | .nil => .tnil

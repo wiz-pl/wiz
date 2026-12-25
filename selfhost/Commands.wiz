@@ -1870,8 +1870,271 @@ def funToMatch (stx : Syntax) : Option Syntax := match strEq (kindOf stx) "comma
               | _ => .none
       | _ => .none
 
+-- **Derived recursors.** For an inductive type `T`, generate `T.casesOn` and
+-- `T.rec` as ordinary equation definitions over the parameter `x : T Δ ξ`; the
+-- existing match/recursion compiler produces the indexed casts, lifted-field
+-- projections, `hrec` function hypotheses and universe handling. This keeps the
+-- derived eliminators in Wiz source form (and kernel-checked like any definition).
+def rcI (n : String) : Syntax := mkNode "term.ident" (one (.ident n))
+def rcDot (n : String) : Syntax := mkNode "term.dotIdent" (.cons (.atom ".") (one (.ident n)))
+def rcApp (f : Syntax) (as : List Syntax) : Syntax := match as with
+  | .nil => f
+  | _ => mkNode "term.app" (.cons f (one (mkNull as)))
+def rcAt (n : String) : Syntax := mkNode "term.explicit" (.cons (.atom "@") (one (.ident n)))
+def rcQty (q : Q) : Syntax := match q with
+  | .qz => mkNull (one (mkNode "quantity" (one (mkNode "num" (one (.atom "0"))))))
+  | .qo => mkNull (one (mkNode "quantity" (one (mkNode "num" (one (.atom "1"))))))
+  | .qw => mkNull .nil
+def rcBinder (imp : Bool) (q : Q) (x : String) (A : Syntax) : Syntax :=
+  let ob := match imp with | .true => "{" | .false => "(";
+  let cb := match imp with | .true => "}" | .false => ")";
+  let k := match imp with | .true => "binder.implicit" | .false => "binder.explicit";
+  mkNode k (.cons (.atom ob) (.cons (rcQty q) (.cons (mkNull (one (.ident x)))
+    (.cons (mkNull (.cons (.atom ":") (one A))) (one (.atom cb))))))
+def rcArrow (b : Syntax) (cod : Syntax) : Syntax :=
+  mkNode "term.depArrow" (.cons b (.cons (.atom "→") (one cod)))
+def rcSort (v : String) : Syntax :=
+  let lp := mkNode "level.param" (one (.ident v));
+  mkNode "term.sort" (.cons (.atom "Sort") (.cons (mkNull (one lp)) .nil))
+def rcTok (x : String) : Syntax := .ident x
+def rcUnivs (us : List String) (v : String) : Syntax :=
+  let xs := mapL rcTok (List.append us (.cons v .nil));
+  mkNull (.cons (.atom ".{") (.cons (mkNull xs) (.cons (.atom "}") .nil)))
+def rcFreshV (us : List String) : String := match elemStr "v" us with
+  | .false => "v"
+  | .true => match elemStr "v'" us with
+    | .false => "v'"
+    | .true => match elemStr "v''" us with
+      | .false => "v''"
+      | .true => match elemStr "w" us with
+        | .false => "w"
+        | .true => "v_rec"
+def rcParamBinders : List Syntax → List Syntax
+  | .nil => .nil
+  | .cons b rest => match binderType b with
+    | .none => rcParamBinders rest
+    | .some ty =>
+      List.append (mapL (fun x => rcBinder .true .qz x ty) (binderNames b)) (rcParamBinders rest)
+def rcTApp (T : String) (ps : List String) (idx : Option String) : Syntax :=
+  let args := List.append (mapL rcI ps) (match idx with
+    | .some s => one (rcI s)
+    | .none => .nil);
+  match args with
+  | .nil => rcI T
+  | _ => rcApp (rcAt T) args
+def rcMotiveTy (T : String) (ps : List String) (nidx : Nat) (IStx : Syntax) (v : String) : Syntax :=
+  let xb := rcBinder .false .qw "recX" (rcTApp T ps (match nidx with
+    | .zero => .none
+    | _ => .some "recIdx"));
+  let xPi := rcArrow xb (rcSort v);
+  match nidx with
+  | .zero => xPi
+  | _ => rcArrow (rcBinder .false .qw "recIdx" IStx) xPi
+def rcCtorApp (T : String) (cname : String) (ps : List String) (fnames : List String) : Syntax :=
+  let args := List.append (mapL rcI ps) (mapL rcI fnames);
+  let full := String.append (String.append T ".") cname;
+  match args with
+  | .nil => rcI full
+  | _ => rcApp (rcAt full) args
+def rcPiOfBinders : List Syntax → Syntax → Syntax
+  | .nil, b => b
+  | .cons bd rest, b => match binderType bd with
+    | .none => rcPiOfBinders rest b
+    | .some _ => rcArrow bd (rcPiOfBinders rest b)
+def rcFName : Field → String
+  | .mk n _ _ _ => n
+def rcFTy : Field → Syntax
+  | .mk _ _ _ ty => ty
+def rcIHBinders (T : String) (ps : List String) (nidx : Nat) (motiveName : String) : List Field → List Syntax
+  | .nil => .nil
+  | .cons f rest =>
+    let tail := rcIHBinders T ps nidx motiveName rest;
+    match recField T ps nidx (rcFTy f) with
+    | .yes idxOpt =>
+      let args := match nidx with
+        | .zero => one (rcI (rcFName f))
+        | _ => match idxOpt with
+          | .some idx => .cons idx (one (rcI (rcFName f)))
+          | .none => one (rcI (rcFName f));
+      .cons (rcBinder .false .qw (String.append "recIH_" (rcFName f)) (rcApp (rcI motiveName) args)) tail
+    | .no => match hrecField T ps nidx (rcFTy f) with
+      | .yes H binds idxOpt =>
+        let bName := match binds with
+          | .cons b _ => match strEq b "_" with
+            | .true => "recH"
+            | .false => b
+          | .nil => "recH";
+        let val := rcApp (rcI (rcFName f)) (one (rcI bName));
+        let args := match nidx with
+          | .zero => one val
+          | _ => match idxOpt with
+            | .some idx => .cons idx (one val)
+            | .none => one val;
+        let ihTy := rcArrow (rcBinder .false .qw bName H) (rcApp (rcI motiveName) args);
+        .cons (rcBinder .false .qw (String.append "recIH_" (rcFName f)) ihTy) tail
+      | .no => tail
+def rcMethodTy (T : String) (ps : List String) (nidx : Nat) (motiveName : String) (withIH : Bool) (c : Syntax) : Syntax :=
+  let fs := ctorFields c;
+  let fnames := fieldNames fs;
+  let fieldBinders := kids (kid c 3);
+  let ihBinders : List Syntax := match withIH with
+    | .true => rcIHBinders T ps nidx motiveName fs
+    | .false => .nil;
+  let ctorApp := rcCtorApp T (ctorName c) ps fnames;
+  let motArgs := match nidx with
+    | .zero => one ctorApp
+    | _ => match ctorRes nidx c with
+      | .some idx => .cons idx (one ctorApp)
+      | .none => one ctorApp;
+  let res := rcApp (rcI motiveName) motArgs;
+  rcPiOfBinders (List.append fieldBinders ihBinders) res
+def rcCall (selfName : String) (motiveName : String) (methodNames : List String) (arg : Syntax) : Syntax :=
+  rcApp (rcI selfName) (List.append (.cons (rcI motiveName) (mapL rcI methodNames)) (one arg))
+def rcIHArgs (T : String) (ps : List String) (nidx : Nat) (selfName : String) (motiveName : String) : List String → List Field → Nat → List Syntax
+  | _, .nil, _ => .nil
+  | methodNames, .cons f rest, i =>
+    let tail := rcIHArgs T ps nidx selfName motiveName methodNames rest (i + 1);
+    let var := rcI (String.append "v" (IO.Nat.toString i));
+    match recField T ps nidx (rcFTy f) with
+    | .yes _ => .cons (rcCall selfName motiveName methodNames var) tail
+    | .no => match hrecField T ps nidx (rcFTy f) with
+      | .yes _ _ _ =>
+        let b := "recH";
+        let callArg := rcApp var (one (rcI b));
+        let call := rcCall selfName motiveName methodNames callArg;
+        let lam := mkNode "term.fun" (.cons (.atom "fun") (.cons (mkNull (one (.ident b))) (.cons (.atom "=>") (one call))));
+        .cons lam tail
+      | .no => tail
+def rcVarsGo : Nat → Nat → List Syntax
+  | .zero, _ => .nil
+  | .succ k, i => .cons (rcI (String.append "v" (IO.Nat.toString i))) (rcVarsGo k (i + 1))
+def rcVars (n : Nat) : List Syntax := rcVarsGo n 0
+def rcAlt (T : String) (ps : List String) (nidx : Nat) (selfName : String) (motiveName : String) (methodNames : List String) (withIH : Bool) (c : Syntax) : Syntax :=
+  let fs := ctorFields c;
+  let nf := List.length fs;
+  let vars := rcVars nf;
+  let pat := rcApp (rcDot (ctorName c)) vars;
+  let ihArgs : List Syntax := match withIH with
+    | .true => rcIHArgs T ps nidx selfName motiveName methodNames fs 0
+    | .false => .nil;
+  let rhs := rcApp (rcI (String.append "m_" (ctorName c))) (List.append vars ihArgs);
+  mkNode "match.alt" (.cons (.atom "|") (.cons (mkNull (one pat)) (.cons (.atom "=>") (one rhs))))
+def rcMethodBinders (T : String) (ps : List String) (nidx : Nat) (motiveName : String) (withIH : Bool) : List Syntax → List Syntax
+  | .nil => .nil
+  | .cons c rest =>
+    .cons (rcBinder .false .qw (String.append "m_" (ctorName c)) (rcMethodTy T ps nidx motiveName withIH c))
+      (rcMethodBinders T ps nidx motiveName withIH rest)
+def rcDefCmd (T : String) (stx : Syntax) (withIH : Bool) : Option Syntax :=
+  let us := univParamsOf stx;
+  let v := rcFreshV us;
+  let ps := fieldNames (fieldsOf (kids (kid stx 3)));
+  let sig := sigOf stx;
+  let nidx : Nat := match sig with
+    | .indexed _ => 1
+    | _ => 0;
+  let IStx : Syntax := match sig with
+    | .indexed I => I
+    | _ => .missing;
+  let ctors := kids (kid stx 6);
+  let selfName : String := String.append T (match withIH with
+    | .true => ".rec"
+    | .false => ".casesOn");
+  let methodNames := mapL (fun c => String.append "m_" (ctorName c)) ctors;
+  let idxBinder : List Syntax := match nidx with
+    | .zero => .nil
+    | _ => .cons (rcBinder .true .qz "recIdx" IStx) .nil;
+  let xArg : Option String := match nidx with
+    | .zero => .none
+    | _ => .some "recIdx";
+  let xBinder := rcBinder .false .qw "recX" (rcTApp T ps xArg);
+  let binders := List.append (rcParamBinders (kids (kid stx 3)))
+    (.cons (rcBinder .false .qz "motive" (rcMotiveTy T ps nidx IStx v))
+      (List.append (rcMethodBinders T ps nidx "motive" withIH ctors)
+        (List.append idxBinder (.cons xBinder .nil))));
+  let resArgs : List Syntax := match nidx with
+    | .zero => one (rcI "recX")
+    | _ => .cons (rcI "recIdx") (one (rcI "recX"));
+  let resTy := rcApp (rcI "motive") resArgs;
+  let alts := mapL (rcAlt T ps nidx selfName "motive" methodNames withIH) ctors;
+  .some (mkNode "command.defEqns" (.cons (.atom "def") (.cons (.ident selfName)
+    (.cons (rcUnivs us v) (.cons (mkNull binders)
+      (.cons (mkNull (.cons (.atom ":") (one resTy)))
+        (.cons (mkNull alts) .nil)))))))
+def rcStrHasDot : List Char → Bool
+  | .nil => .false
+  | .cons c cs => match Nat.beq (Char.code c) 46 with
+    | .true => .true
+    | .false => rcStrHasDot cs
+def rcFieldKindsOK : List Field → Bool
+  | .nil => .true
+  | .cons (.mk _ _ k _) rest => match k with
+    | .dflt => rcFieldKindsOK rest
+    | _ => .false
+def rcFieldNamesOK : List Field → Bool
+  | .nil => .true
+  | .cons (.mk x _ _ _) rest => match strEq x "_" with
+    | .true => .false
+    | .false => match x with
+      | .mk cs => match rcStrHasDot cs with
+        | .true => .false
+        | .false => rcFieldNamesOK rest
+def rcFieldsOK (T : String) (ps : List String) (nidx : Nat) : List Syntax → Bool
+  | .nil => .true
+  | .cons c rest =>
+    let fs := ctorFields c;
+    let cname := ctorName c;
+    let cOK := match cname with
+      | .mk cs => Bool.not (rcStrHasDot cs);
+    let allOK := Bool.and cOK (Bool.and (rcFieldKindsOK fs) (rcFieldNamesOK fs));
+    match allOK with
+    | .false => .false
+    | .true => rcFieldsOK T ps nidx rest
+def rcParamsOK : List String → Bool
+  | .nil => .true
+  | .cons x xs => match x with
+    | .mk cs => match rcStrHasDot cs with
+      | .true => .false
+      | .false => match strEq x "_" with
+        | .true => .false
+        | .false => rcParamsOK xs
+def rcErrPrefix (s : String) : Bool := match s with
+  | .mk cs => strEq (String.mk (takeL 6 cs)) "error:"
+def rcAddOne (gs : Globals) (stx : Syntax) (T : String) (withIH : Bool) : Globals :=
+  match rcDefCmd T stx withIH with
+  | .none => gs
+  | .some cmd => match eqnsToMatch cmd with
+    | .none => gs
+    | .some d => match withDefault gs d with
+      | .mk l gs1 => match rcErrPrefix l with
+        | .true => gs
+        | .false => gs1
+def addRecursorsStep (gs : Globals) (stx : Syntax) (line : String) : Step :=
+  match rcErrPrefix line with
+  | .true => .mk line gs
+  | .false => match strEq (kindOf stx) "command.inductive" with
+    | .false => .mk line gs
+    | .true => match kid stx 1 with
+      | .ident T =>
+        let ctors := kids (kid stx 6);
+        let sig := sigOf stx;
+        let nidx : Nat := match sig with
+          | .indexed _ => 1
+          | _ => 0;
+        let ps := fieldNames (fieldsOf (kids (kid stx 3)));
+        let ok : Bool := match ctors with
+          | .nil => .false
+          | .cons _ _ => Bool.and (rcFieldsOK T ps nidx ctors) (rcParamsOK ps);
+        match ok with
+        | .false => .mk line gs
+        | .true =>
+          let gs1 := rcAddOne gs stx T .false;
+          let gs2 := rcAddOne gs1 stx T .true;
+          .mk line gs2
+      | _ => .mk line gs
+
 def defStep (gs : Globals) (stx : Syntax) (sp : Option SpT) : Step := match strEq (kindOf stx) "command.inductive" with
-  | .true => inductiveCmd gs stx
+  | .true => match inductiveCmd gs stx with
+    | .mk line gs1 => addRecursorsStep gs1 stx line
   | .false => match strEq (kindOf stx) "command.coinductive" with
   | .true => coinductiveCmd gs stx
   | .false => match (match binderQs (kids (kid stx 3)) with

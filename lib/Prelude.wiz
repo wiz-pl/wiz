@@ -1605,7 +1605,7 @@ def TacticM.simpMain (arg : Syntax) (only : Bool) : TacticM (Nat × List (String
   g ← TacticM.mainGoal;
   ls ← TacticM.elabArgs g (Simp.args arg);
   ds ← match only with
-    | .true => TacticM.pure .nil
+    | .true => TacticM.pure (List.nil : List (String × Expr))
     | .false => TacticM.getSimpLemmas g;
   let rules := List.append ls (Simp.defaultRules ds);
   TacticM.simpGo Simp.fuel g rules rules .nil
