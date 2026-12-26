@@ -1144,7 +1144,7 @@ partial def valHasAnyMeta (v : Val) : Bool := match v with
   | .vne (.haxiom n _) sp => match metaId n with
     | .some _ => .true
     | .none => spineHasAnyMeta sp
-  | .vne _ sp => spineHasAnyMeta sp
+  | .vne h sp => Bool.or (headCompHasAnyMeta h) (spineHasAnyMeta sp)
   | .vglued _ sp _ => spineHasAnyMeta sp
   | .vpair a b => Bool.or (valHasAnyMeta a) (valHasAnyMeta b)
   | .vup a => valHasAnyMeta a
@@ -1200,7 +1200,31 @@ partial def spineHasAnyMeta : Spine → Bool
   | .sdown sp => spineHasAnyMeta sp
   | .ssigq sp _ _ A env _ => Bool.or (spineHasAnyMeta sp)
       (Bool.or (valHasAnyMeta A) (envHasAnyMeta env))
+-- the components a stuck equality/cast/transport head carries (not its spine)
+partial def headCompHasAnyMeta : Head → Bool
+  | .heq A a b => Bool.or (valHasAnyMeta A) (Bool.or (valHasAnyMeta a) (valHasAnyMeta b))
+  | .heqTy A B => Bool.or (valHasAnyMeta A) (valHasAnyMeta B)
+  | .hcast A B e t => Bool.or (valHasAnyMeta A) (Bool.or (valHasAnyMeta B)
+      (Bool.or (valHasAnyMeta e) (valHasAnyMeta t)))
+  | .hrefl A a => Bool.or (valHasAnyMeta A) (valHasAnyMeta a)
+  | .hreflTy X => valHasAnyMeta X
+  | .htransp A a P p b e => Bool.or (valHasAnyMeta A) (Bool.or (valHasAnyMeta a)
+      (Bool.or (valHasAnyMeta P) (Bool.or (valHasAnyMeta p)
+        (Bool.or (valHasAnyMeta b) (valHasAnyMeta e)))))
+  | _ => .false
 end
+-- a Pi domain that must block environment forcing: a raw metavariable (an untyped
+-- lambda's expected type) or an equation/cast/transport whose components mention a
+-- metavariable. Forcing such a Pi's environment early approximates the placeholder of
+-- expected-first inference (`fstP p` matched by `?f ?a` solves `?a := p` instead of
+-- waiting for the proof's type). Nested type formers are deliberately not tested here:
+-- their environments still need forcing for concrete domains such as `Option V`.
+def piDomBlocks (v : Val) : Bool := match v with
+  | .vne (.haxiom n _) _ => match metaId n with
+    | .some _ => .true
+    | .none => .false
+  | .vne h _ => headCompHasAnyMeta h
+  | _ => .false
 mutual
 partial def forceMeta (es : ES) (v : Val) : Val := match v with
   | .vne (.haxiom n _) sp => match metaId n with
@@ -1418,11 +1442,13 @@ partial def force (es : ES) (v : Val) : Val := match v with
   -- a Pi type's environment may carry solved metas even when its domain is
   -- concrete (`HProp.Heap V = Nat → Option V`): resolve the environment, but leave the
   -- domain alone (forcing a binder domain changes how untyped lambdas are inferred).
-  -- A Pi whose domain is still a metavariable is a lambda's expected type: leave it
-  -- untouched, or expected-first inference approximates the lambda's implicit argument.
+  -- Leave a Pi whose domain blocks forcing untouched: a still-metavariable domain is a
+  -- lambda's expected type, and an equation domain with metavariable components would
+  -- let expected-first inference approximate an untyped lambda's argument from the target.
   | .vpi q i j dom env cod =>
     match Bool.and (envHasSolvedMeta es env)
-        (Bool.and (Bool.not (valHasAnyMeta dom)) (match dom with | .vsort _ => .false | _ => .true)) with
+        (Bool.and (Bool.not (piDomBlocks dom))
+          (match dom with | .vsort _ => .false | _ => .true)) with
     | .true => .vpi q (instLvl es i) (instLvl es j) dom (forceEnv es env) cod
     | .false => forceWhnf es v
   | .vlam _ _ => forceWhnf es v
