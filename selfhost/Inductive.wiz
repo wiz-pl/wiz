@@ -1138,12 +1138,69 @@ def tyIsTypeFormer : Tm → Bool
 -- a solved metavariable's application, replaced by its solution. Level metavariables are
 -- solved after the values that mention them were built, so a forced value is rebuilt
 -- with their solutions in every level it carries (the frontend's `instLevel`).
--- is this value's head a metavariable (solved or not) without forcing it?
-def metaValHead (v : Val) : Bool := match v with
-  | .vne (.haxiom n _) _ => match metaId n with
+-- does this value contain any metavariable (solved or not), read without forcing?
+mutual
+partial def valHasAnyMeta (v : Val) : Bool := match v with
+  | .vne (.haxiom n _) sp => match metaId n with
     | .some _ => .true
-    | .none => .false
+    | .none => spineHasAnyMeta sp
+  | .vne _ sp => spineHasAnyMeta sp
+  | .vglued _ sp _ => spineHasAnyMeta sp
+  | .vpair a b => Bool.or (valHasAnyMeta a) (valHasAnyMeta b)
+  | .vup a => valHasAnyMeta a
+  | .vcon a => valHasAnyMeta a
+  | .vcocon a => valHasAnyMeta a
+  | .vulift _ _ a => valHasAnyMeta a
+  | .vdesc _ I => valHasAnyMeta I
+  | .vdret i => valHasAnyMeta i
+  | .vdarg q S E => Bool.or (valHasAnyMeta q) (Bool.or (valHasAnyMeta S) (valHasAnyMeta E))
+  | .vdrec q j E => Bool.or (valHasAnyMeta q) (Bool.or (valHasAnyMeta j) (valHasAnyMeta E))
+  | .vdhrec q H j E => Bool.or (valHasAnyMeta q) (Bool.or (valHasAnyMeta H) (Bool.or (valHasAnyMeta j) (valHasAnyMeta E)))
+  | .vszSuc s => valHasAnyMeta s
+  | .vsizeLt s => valHasAnyMeta s
+  | .vmu _ I D i sz => Bool.or (valHasAnyMeta I) (Bool.or (valHasAnyMeta D) (Bool.or (valHasAnyMeta i) (valHasAnyMeta sz)))
+  | .vnu _ I D i sz => Bool.or (valHasAnyMeta I) (Bool.or (valHasAnyMeta D) (Bool.or (valHasAnyMeta i) (valHasAnyMeta sz)))
+  | .vlam env _ => envHasAnyMeta env
+  | .vpi _ _ _ dom env _ => Bool.or (valHasAnyMeta dom) (envHasAnyMeta env)
+  | .vsigma _ _ _ fst env _ => Bool.or (valHasAnyMeta fst) (envHasAnyMeta env)
+  | .vscofix _ I D A f sz i a => Bool.or (valHasAnyMeta I)
+      (Bool.or (valHasAnyMeta D) (Bool.or (valHasAnyMeta A) (Bool.or (valHasAnyMeta f)
+        (Bool.or (valHasAnyMeta sz) (Bool.or (valHasAnyMeta i) (valHasAnyMeta a))))))
+  | .vcoit _ I D S st i s => Bool.or (valHasAnyMeta I)
+      (Bool.or (valHasAnyMeta D) (Bool.or (valHasAnyMeta S) (Bool.or (valHasAnyMeta st)
+        (Bool.or (valHasAnyMeta i) (valHasAnyMeta s)))))
+  | .vnatglue _ _ _ args _ => envHasAnyMeta args
   | _ => .false
+partial def envHasAnyMeta : Env → Bool
+  | .nil => .false
+  | .cons a rest => Bool.or (valHasAnyMeta a) (envHasAnyMeta rest)
+partial def spineHasAnyMeta : Spine → Bool
+  | .snil => .false
+  | .sapp sp a => Bool.or (spineHasAnyMeta sp) (valHasAnyMeta a)
+  | .sfst sp => spineHasAnyMeta sp
+  | .ssnd sp => spineHasAnyMeta sp
+  | .secase sp env _ _ => Bool.or (spineHasAnyMeta sp) (envHasAnyMeta env)
+  | .ssplit sp env _ _ _ => Bool.or (spineHasAnyMeta sp) (envHasAnyMeta env)
+  | .sabsurd sp m => Bool.or (spineHasAnyMeta sp) (valHasAnyMeta m)
+  | .sdelim sp _ P a b c d => Bool.or (spineHasAnyMeta sp)
+      (Bool.or (valHasAnyMeta P) (Bool.or (valHasAnyMeta a) (Bool.or (valHasAnyMeta b)
+        (Bool.or (valHasAnyMeta c) (valHasAnyMeta d)))))
+  | .sind sp _ I D _ P m i => Bool.or (spineHasAnyMeta sp)
+      (Bool.or (valHasAnyMeta I) (Bool.or (valHasAnyMeta D)
+        (Bool.or (valHasAnyMeta P) (Bool.or (valHasAnyMeta m) (valHasAnyMeta i)))))
+  | .ssfix sp _ I D _ P f s i => Bool.or (spineHasAnyMeta sp)
+      (Bool.or (valHasAnyMeta I) (Bool.or (valHasAnyMeta D)
+        (Bool.or (valHasAnyMeta P) (Bool.or (valHasAnyMeta f)
+          (Bool.or (valHasAnyMeta s) (valHasAnyMeta i))))))
+  | .sscase sp _ _ I D _ P m s i => Bool.or (spineHasAnyMeta sp)
+      (Bool.or (valHasAnyMeta I) (Bool.or (valHasAnyMeta D)
+        (Bool.or (valHasAnyMeta P) (Bool.or (valHasAnyMeta m)
+          (Bool.or (valHasAnyMeta s) (valHasAnyMeta i))))))
+  | .sout sp => spineHasAnyMeta sp
+  | .sdown sp => spineHasAnyMeta sp
+  | .ssigq sp _ _ A env _ => Bool.or (spineHasAnyMeta sp)
+      (Bool.or (valHasAnyMeta A) (envHasAnyMeta env))
+end
 mutual
 partial def forceMeta (es : ES) (v : Val) : Val := match v with
   | .vne (.haxiom n _) sp => match metaId n with
@@ -1364,7 +1421,8 @@ partial def force (es : ES) (v : Val) : Val := match v with
   -- A Pi whose domain is still a metavariable is a lambda's expected type: leave it
   -- untouched, or expected-first inference approximates the lambda's implicit argument.
   | .vpi q i j dom env cod =>
-    match Bool.and (envHasSolvedMeta es env) (Bool.not (metaValHead dom)) with
+    match Bool.and (envHasSolvedMeta es env)
+        (Bool.and (Bool.not (valHasAnyMeta dom)) (match dom with | .vsort _ => .false | _ => .true)) with
     | .true => .vpi q (instLvl es i) (instLvl es j) dom (forceEnv es env) cod
     | .false => forceWhnf es v
   | .vlam _ _ => forceWhnf es v
