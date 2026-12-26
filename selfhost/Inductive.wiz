@@ -1138,6 +1138,12 @@ def tyIsTypeFormer : Tm → Bool
 -- a solved metavariable's application, replaced by its solution. Level metavariables are
 -- solved after the values that mention them were built, so a forced value is rebuilt
 -- with their solutions in every level it carries (the frontend's `instLevel`).
+-- is this value's head a metavariable (solved or not) without forcing it?
+def metaValHead (v : Val) : Bool := match v with
+  | .vne (.haxiom n _) _ => match metaId n with
+    | .some _ => .true
+    | .none => .false
+  | _ => .false
 mutual
 partial def forceMeta (es : ES) (v : Val) : Val := match v with
   | .vne (.haxiom n _) sp => match metaId n with
@@ -1354,9 +1360,11 @@ partial def force (es : ES) (v : Val) : Val := match v with
     | .false => forceWhnf es v
   -- a Pi type's environment may carry solved metas even when its domain is
   -- concrete (`HProp.Heap V = Nat → Option V`): resolve the environment, but leave the
-  -- domain alone (forcing a binder domain changes how untyped lambdas are inferred)
+  -- domain alone (forcing a binder domain changes how untyped lambdas are inferred).
+  -- A Pi whose domain is still a metavariable is a lambda's expected type: leave it
+  -- untouched, or expected-first inference approximates the lambda's implicit argument.
   | .vpi q i j dom env cod =>
-    match envHasSolvedMeta es env with
+    match Bool.and (envHasSolvedMeta es env) (Bool.not (metaValHead dom)) with
     | .true => .vpi q (instLvl es i) (instLvl es j) dom (forceEnv es env) cod
     | .false => forceWhnf es v
   | .vlam _ _ => forceWhnf es v
